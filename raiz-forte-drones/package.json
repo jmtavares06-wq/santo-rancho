@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "fotos": "node scripts/processar-fotos.mjs",
-    "test": "node --test testes/*.test.mjs"
+    "test": "node --test testes/*.test.mjs",
+    "arquivo-unico": "node scripts/arquivo-unico.mjs"
   },
   "devDependencies": {
     "sharp": "^0.35.6",

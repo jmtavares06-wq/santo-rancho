@@ -14,7 +14,14 @@ npm run dev      # abre em http://localhost:5173
 npm run build    # gera a versão final em dist/
 npm run preview  # confere a versão final em http://localhost:4173
 npm test         # testa os cálculos da calculadora e a mensagem do WhatsApp
+npm run arquivo-unico  # gera arquivo-unico/raiz-forte-drones.html, tudo em um arquivo só
 ```
+
+### Arquivo único (para mostrar no celular ou mandar por WhatsApp)
+
+O `index.html` de `dist/` não abre sozinho: ele depende das pastas `assets/` e `fotos/`. Para apresentar a um cliente sem hospedar, use `npm run arquivo-unico`. Ele gera `arquivo-unico/raiz-forte-drones.html` (cerca de 4 MB) com estilos, fontes, scripts e fotos embutidos. Esse arquivo abre com um toque no celular ou dois cliques no computador.
+
+Para publicar em hospedagem, continue usando `dist/`, que carrega fotos menores no celular.
 
 A pasta `dist/` pode ser enviada para qualquer hospedagem de site estático (Netlify, Vercel, hospedagem comum). Os caminhos são relativos, então também funciona dentro de uma subpasta.
 

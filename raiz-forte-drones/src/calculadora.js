@@ -15,6 +15,15 @@ const reduzido = () => window.matchMedia('(prefers-reduced-motion: reduce)').mat
 export function iniciarCalculadora(cfg) {
   const form = document.querySelector('[data-calc]');
   if (!form) return;
+  const anuncio = document.querySelector('[data-calc-anuncio]');
+  let esperaAnuncio = null;
+  // Leitores de tela: anuncia só o valor final, depois que a pessoa para de digitar
+  const anunciar = (texto) => {
+    clearTimeout(esperaAnuncio);
+    esperaAnuncio = setTimeout(() => {
+      if (anuncio) anuncio.textContent = texto;
+    }, 700);
+  };
 
   const calc = cfg.calculadora;
   const el = {
@@ -93,6 +102,7 @@ export function iniciarCalculadora(cfg) {
         resultado: null,
       });
       el.whatsapp.href = linkWhatsApp(cfg.empresa.whatsapp, mensagem);
+      anunciar(v.grande ? 'Área acima do limite. Orçamento sob medida pelo WhatsApp.' : '');
       return;
     }
 
@@ -110,6 +120,7 @@ export function iniciarCalculadora(cfg) {
 
     const mensagem = montarMensagem({ empresa: cfg.empresa, servico, cultura, hectares: ha, cidade, resultado: r });
     el.whatsapp.href = linkWhatsApp(cfg.empresa.whatsapp, mensagem);
+    anunciar(`${el.rotulo.textContent}: ${textoFaixa(r)}`);
   }
 
   el.deslizante.addEventListener('input', () => {
@@ -123,9 +134,12 @@ export function iniciarCalculadora(cfg) {
     if (!Number.isNaN(ha) && ha > 0) el.hectares.value = formatoNumero.format(ha).replace(/\./g, '');
   });
   [el.servico, el.cultura, el.cidade].forEach((s) => s.addEventListener('change', () => atualizar()));
-  form.addEventListener('submit', (e) => e.preventDefault());
 
   atualizarDeslizante(calc.hectaresInicial);
   mostrado = { minimo: 0, maximo: 0 };
   atualizar();
+  clearTimeout(esperaAnuncio); // não anuncia o valor inicial ao carregar
+  el.hectares.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') el.hectares.blur();
+  });
 }

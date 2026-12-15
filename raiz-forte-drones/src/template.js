@@ -158,6 +158,11 @@ export function gerarPagina(cfg, dims) {
       <a class="botao botao--amarelo" href="#orcamento">${esc(topo.botao)} ${icone.seta}</a>
       <a class="link-claro" href="#passada">${esc(topo.link)} ${icone.setaBaixo}</a>
     </div>
+    <ul class="topo__fatos" data-topo-sobe>
+      <li><strong>${formatoReal.format(cfg.servicos[0].precoHectare)}/ha</strong> referência de ${esc(cfg.servicos[0].nome.toLowerCase())}</li>
+      <li><strong>${cfg.cidades.length} municípios</strong> atendidos a partir de ${esc(empresa.cidade)}</li>
+      <li><strong>Sem amassar</strong> nem compactar o solo</li>
+    </ul>
   </div>
 </section>
 
@@ -179,9 +184,10 @@ export function gerarPagina(cfg, dims) {
         <h2 class="titulo-2" id="passada-titulo">${esc(passada.titulo)}</h2>
         <p>${esc(passada.texto)} Largura de faixa de ${esc(passada.larguraFaixa)}.</p>
       </div>
-      <p class="passada__contador" aria-live="off">
-        <span class="passada__numero" data-contador data-alvo="${passada.hectares}">${passada.hectares}</span>
-        <span class="passada__unidade">hectares aplicados</span>
+      <p class="passada__contador">
+        <span class="passada__numero" data-contador data-alvo="${passada.hectares}" aria-hidden="true">${passada.hectares}</span>
+        <span class="passada__unidade" aria-hidden="true">hectares aplicados</span>
+        <span class="sr">${passada.hectares} hectares aplicados</span>
       </p>
       <p class="passada__final" data-passada-final>${esc(passada.fraseFinal)}</p>
     </div>
@@ -280,7 +286,7 @@ export function gerarPagina(cfg, dims) {
       <p class="lead">Escolha o serviço, a cultura e o tamanho. O valor aparece na hora e vai pronto para o WhatsApp.</p>
     </div>
 
-    <form class="calc" data-calc novalidate>
+    <div class="calc" data-calc role="group" aria-labelledby="orcamento-titulo">
       <div class="campo">
         <label class="campo__rotulo" for="calc-servico">Serviço</label>
         <select class="campo__controle" id="calc-servico" name="servico" data-calc-servico>
@@ -311,11 +317,12 @@ export function gerarPagina(cfg, dims) {
           <option value="Outra cidade">Outra cidade</option>
         </select>
       </div>
-    </form>
+    </div>
 
-    <div class="resultado" aria-live="polite" data-calc-resultado>
+    <div class="resultado" data-calc-resultado>
+      <p class="sr" aria-live="polite" data-calc-anuncio></p>
       <p class="resultado__rotulo" data-calc-rotulo>${r0.aplicouMinimo ? 'Valor mínimo do atendimento' : 'Estimativa para a área'}</p>
-      <p class="resultado__valor" data-calc-valor>${textoFaixa(r0)}</p>
+      <p class="resultado__valor" data-calc-valor aria-hidden="true">${textoFaixa(r0)}</p>
       <p class="resultado__detalhe" data-calc-detalhe>${formatoNumero.format(calc.hectaresInicial)} ha x ${formatoReal.format(s0.precoHectare)}/ha${c0.fator !== 1 ? ` x fator ${formatoFator.format(c0.fator)} (${esc(c0.nome)})` : ''}</p>
       <p class="resultado__aviso">${esc(calc.aviso)}</p>
       <a class="botao botao--amarelo botao--grande" href="${esc(linkWhatsApp(empresa.whatsapp, msg0))}" target="_blank" rel="noopener" data-calc-whatsapp>Enviar pelo WhatsApp ${icone.seta}</a>
@@ -451,7 +458,7 @@ export function gerarPagina(cfg, dims) {
     })}
   </div>
   <div class="final__conteudo envoltorio">
-    <h2 class="final__titulo" id="final-titulo">${esc(cfg.final.titulo)}</h2>
+    <h2 class="final__titulo" id="final-titulo" data-linhas-rolagem>${esc(cfg.final.titulo)}</h2>
     <a class="botao botao--amarelo botao--grande" href="${esc(wa)}" target="_blank" rel="noopener">${esc(cfg.final.botao)} ${icone.seta}</a>
   </div>
 </section>

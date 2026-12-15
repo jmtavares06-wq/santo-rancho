@@ -554,7 +554,7 @@ button {
 
 .topo__titulo {
   max-width: 15ch;
-  font-size: clamp(2.25rem, 8.4vw, 4.75rem);
+  font-size: clamp(2.25rem, min(8.4vw, 8.2vh), 4.75rem);
   font-weight: var(--fonte-peso-titulo);
   font-stretch: var(--fonte-largura-titulo);
   line-height: 0.96;
@@ -2040,4 +2040,136 @@ select.campo__controle option {
 /* Sem JS: só a primeira foto da lista "Quando usar" */
 html:not(.js) .quando__foto:not(:first-child) {
   display: none;
+}
+
+/* =============================================================================
+   Refinamentos
+   ========================================================================== */
+
+/* Topo: três fatos rápidos (preço, região, benefício) no computador */
+.topo__fatos {
+  display: none;
+}
+
+@media (min-width: 1100px) and (min-height: 680px) {
+  .topo__conteudo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    column-gap: 64px;
+    align-items: end;
+  }
+
+  .topo__conteudo > :not(.topo__fatos) {
+    grid-column: 1;
+  }
+
+  .topo__fatos {
+    display: grid;
+    gap: 20px;
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: end;
+    padding-left: 24px;
+    border-left: 1px solid var(--cor-linha-clara);
+    font-size: 0.9375rem;
+    color: rgb(237 240 236 / 0.82);
+  }
+
+  .topo__fatos strong {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 1.25rem;
+    font-stretch: 112%;
+    color: var(--cor-fundo);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Culturas: fundo escuro atrás do texto para leitura sobre qualquer foto */
+.cultura__info::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -40px;
+  z-index: -1;
+  background: linear-gradient(to bottom, rgb(20 29 24 / 0.72), rgb(20 29 24 / 0));
+  pointer-events: none;
+}
+
+@media (min-width: 900px) {
+  .cultura__info::before {
+    inset: -80px 0 0;
+    background: linear-gradient(to top, rgb(20 29 24 / 0.78), rgb(20 29 24 / 0));
+  }
+}
+
+/* Serviços: resposta ao passar o mouse */
+@media (hover: hover) {
+  .servico__nome {
+    transition: transform 0.3s ease-out, color 0.3s;
+  }
+
+  .servico:hover .servico__nome {
+    color: var(--cor-verde);
+    transform: translateX(6px);
+  }
+}
+
+/* Perguntas: a resposta aparece suave ao abrir */
+.pergunta[open] p {
+  animation: resposta-abre 0.3s ease-out;
+}
+
+@keyframes resposta-abre {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pergunta summary:hover {
+  color: var(--cor-verde);
+}
+
+/* Título final revelado linha por linha */
+.final__titulo .linha {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.06em;
+  margin-bottom: -0.06em;
+}
+
+.final__titulo .linha > span {
+  display: block;
+}
+
+/* Telas baixas (celular deitado): a passada não fica fixa */
+@media (max-height: 559px) {
+  .passada__campo {
+    min-height: 70vh;
+  }
+}
+
+/* Celular deitado: título mais largo e mais baixo, longe do drone */
+@media (max-height: 500px) and (orientation: landscape) {
+  .topo {
+    padding-top: 72px;
+  }
+
+  .topo__titulo {
+    max-width: 24ch;
+    font-size: 1.875rem;
+  }
+
+  .topo__texto {
+    margin-top: 12px;
+    font-size: 1rem;
+  }
+
+  .topo__acoes {
+    margin-top: 16px;
+  }
 }

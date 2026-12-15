@@ -18,7 +18,10 @@ export function iniciarAnimacoes() {
   numeros();
   cidades();
   etapas();
+  tituloFinal();
   window.addEventListener('load', () => ScrollTrigger.refresh());
+  // A fonte muda a altura dos textos: recalcula as posições quando ela chegar
+  if (document.fonts?.ready) document.fonts.ready.then(() => ScrollTrigger.refresh());
 }
 
 // -----------------------------------------------------------------------------
@@ -80,6 +83,9 @@ function passadaDoDrone() {
   const contador = secao.querySelector('[data-contador]');
   const final = secao.querySelector('[data-passada-final]');
   const alvo = Number(contador?.dataset.alvo || 0);
+
+  // Em telas baixas (celular deitado) a seção fixa não cabe: fica pronta, sem animar
+  if (window.innerHeight < 560) return;
 
   secao.classList.add('is-animada');
 
@@ -156,10 +162,23 @@ function servicos() {
   });
 }
 
-// Quando usar: a foto abre de cima para baixo
+// Quando usar: a foto abre de cima para baixo e, no computador, o item
+// ativo acompanha a leitura
 function quando() {
   const fotos = document.querySelector('[data-quando-fotos]');
   if (!fotos) return;
+  gsap.matchMedia().add('(min-width: 900px)', () => {
+    document.querySelectorAll('[data-quando-item]').forEach((item) => {
+      const botao = item.querySelector('button');
+      ScrollTrigger.create({
+        trigger: item,
+        start: 'top 60%',
+        end: 'bottom 60%',
+        onEnter: () => botao.click(),
+        onEnterBack: () => botao.click(),
+      });
+    });
+  });
   gsap.fromTo(
     fotos,
     { clipPath: 'inset(0% 0% 100% 0%)' },
@@ -170,6 +189,29 @@ function quando() {
       scrollTrigger: { trigger: fotos, start: 'top 85%', once: true },
     }
   );
+}
+
+// Final: o título sobe linha por linha quando entra na tela
+function tituloFinal() {
+  const titulo = document.querySelector('[data-linhas-rolagem]');
+  if (!titulo) return;
+  // Já visível ao carregar (página aberta no fim): não anima
+  if (titulo.getBoundingClientRect().top < window.innerHeight) return;
+  gsap.set(titulo, { opacity: 0 });
+  ScrollTrigger.create({
+    trigger: titulo,
+    start: 'top 85%',
+    once: true,
+    onEnter: () => {
+      const desfazer = separarLinhas(titulo);
+      gsap.set(titulo, { opacity: 1 });
+      gsap.fromTo(
+        titulo.querySelectorAll('.linha > span'),
+        { yPercent: 108 },
+        { yPercent: 0, duration: 0.8, stagger: 0.09, ease: 'power3.out', onComplete: desfazer }
+      );
+    },
+  });
 }
 
 // Resultados: números contam até o valor

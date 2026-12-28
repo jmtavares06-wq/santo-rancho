@@ -2,12 +2,12 @@ import { FIGHTERS, byId } from './data.js';
 import { Sim, Bot, DT } from './sim.js';
 import { View } from './view.js';
 import { ARENAS } from './arenas.js';
-import { Pad, keys } from './controles.js';
+import { ICO, Pad, keys } from './controles.js';
 import { Placar } from './placar.js';
 import * as A from './audio.js';
 import { CREDITOS } from './creditos.js';
 const $ = s => document.querySelector(s), tela = $('#tela'), jogo = $('#jogo'), gl = $('#gl');
-const cfg = { som: true, musica: true, vibra: true, rounds: 2, tempo: 60, qual: 'auto' }; try { Object.assign(cfg, JSON.parse(localStorage.getItem('furia') || '{}')); } catch (e) { }
+const cfg = { som: true, musica: true, vibra: true, rounds: 2, tempo: 60, qual: 'auto', ctrl: 'disc' }; try { Object.assign(cfg, JSON.parse(localStorage.getItem('furia') || '{}')); } catch (e) { }
 const save = () => { try { localStorage.setItem('furia', JSON.stringify(cfg)); } catch (e) { } };
 let view = null, M = null, modo = 2, nivel = 1, pick = ['brasa', 'yuki'], raf = 0;
 const portrait = () => innerHeight > innerWidth, vib = p => { if (cfg.vibra && navigator.vibrate) try { navigator.vibrate(p); } catch (e) { } };
@@ -27,18 +27,19 @@ function comoJogar(volta) {
   const r = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
   on(show(`<section class="pg"><div>${topo('Como jogar')}
   <p>Celular deitado: os dois jogadores ficam lado a lado. Celular em pé, sobre a mesa: um de frente para o outro, e a imagem aparece virada para cada um. Basta girar o aparelho.</p>
+  <div class="ic">${[["P", "Soco"], ["K", "Chute"], ["B", "Defesa"], ["S", "Poder"], ["X", "Fúria"]].map(([k, t]) => `<span>${ICO[k]}${t}</span>`).join("")}</div><p>Os botões ficam em uma única linha no rodapé, sem cobrir a luta. O direcional não tem lugar fixo: encoste o dedo em qualquer ponto livre do seu lado e arraste. Em Ajustes dá para deixar os controles invisíveis.</p>
   <h3>Movimento</h3><table>${r('Arrastar para os lados', 'Andar. Dois toques rápidos para o mesmo lado: arrancada.')}${r('Arrastar para cima', 'Pular.')}${r('Arrastar para baixo', 'Agachar. Golpes altos passam por cima.')}</table>
   <h3>Golpes</h3><table>${r('Soco, Soco, Soco', 'Sequência. Dá para misturar com Chute.')}${r('Na direção do rival + Soco ou Chute', 'Golpe pesado, que derruba ou empurra.')}${r('Baixo + Soco', 'Gancho que joga para o alto.')}${r('Baixo + Chute', 'Rasteira.')}${r('Pulo + Soco ou Chute', 'Golpe aéreo.')}</table>
-  <h3>Poderes</h3><table>${r('Poder', 'Ataque à distância. Gasta energia, que volta sozinha.')}${r('Na direção do rival + Poder', 'Investida.')}${r('Baixo + Poder', 'Poder de área, contra-ataque ou cura.')}${r('Fúria', 'O botão dourado aparece quando a barra enche. Dar e receber golpes enche a barra.')}</table>
+  <h3>Poderes</h3><table>${r('Poder', 'Ataque à distância. Gasta energia, que volta sozinha.')}${r('Na direção do rival + Poder', 'Investida.')}${r('Baixo + Poder', 'Poder de área, contra-ataque ou cura.')}${r('Fúria', 'O botão dourado aparece na mesma linha quando a barra enche. Dar e receber golpes enche a barra.')}</table>
   <h3>Defesa</h3><table>${r('Segurar Defesa', 'Bloqueia, mas gasta a guarda. Se ela acabar, você fica tonto.')}${r('Defesa no instante do golpe', 'Aparo perfeito: o rival fica aberto.')}</table>
   <h3>Teclado</h3><table>${r('Vermelho', 'W A S D para mover, F soco, G chute, H poder, R defesa, T fúria.')}${r('Azul', 'Setas para mover, J soco, K chute, L poder, I defesa, O fúria.')}</table></div></section>`), a => a === 'v' && volta());
 }
 function ajustes(volta) {
-  const D = [['som', 'Efeitos sonoros', [[true, 'Sim'], [false, 'Não']]], ['musica', 'Música', [[true, 'Sim'], [false, 'Não']]], ['vibra', 'Vibração', [[true, 'Sim'], [false, 'Não']]], ['rounds', 'Rounds para vencer', [[1, '1'], [2, '2'], [3, '3']]], ['tempo', 'Tempo do round', [[60, '60 s'], [90, '90 s'], [999, 'Livre']]], ['qual', 'Imagem', [['auto', 'Automática'], ['alta', 'Alta'], ['leve', 'Leve']]]];
+  const D = [['som', 'Efeitos sonoros', [[true, 'Sim'], [false, 'Não']]], ['musica', 'Música', [[true, 'Sim'], [false, 'Não']]], ['vibra', 'Vibração', [[true, 'Sim'], [false, 'Não']]], ['rounds', 'Rounds para vencer', [[1, '1'], [2, '2'], [3, '3']]], ['tempo', 'Tempo do round', [[60, '60 s'], [90, '90 s'], [999, 'Livre']]], ['ctrl', 'Controles na tela', [['disc', 'Discretos'], ['inv', 'Invisíveis']]], ['qual', 'Imagem', [['auto', 'Automática'], ['alta', 'Alta'], ['leve', 'Leve']]]];
   const s = show(`<section class="pg"><div>${topo('Ajustes')}${D.map(([k, t, o]) => `<div class="op"><span>${t}</span><span>${o.map((v, i) => `<button data-a="${k}:${i}" aria-pressed="${cfg[k] === v[0]}">${v[1]}</button>`).join('')}</span></div>`).join('')}<p style="margin-top:14px">Rounds e tempo valem a partir da próxima luta.</p></div></section>`);
   on(s, (a, b) => { if (a === 'v') return volta(); const [k, i] = a.split(':'); cfg[k] = D.find(d => d[0] === k)[2][i][0]; for (const q of b.parentNode.children) q.setAttribute('aria-pressed', q === b); save(); aplica(); });
 }
-function aplica() { A.setSound(cfg.som); A.setMusic(cfg.musica); if (view) view.setQuality(cfg.qual === 'leve' ? 0 : 1); }
+function aplica() { A.setSound(cfg.som); A.setMusic(cfg.musica); jogo.classList.toggle('inv', cfg.ctrl === 'inv'); if (view) { view.setQuality(cfg.qual === 'leve' ? 0 : 1); if (M && !M.run) view.frame(M.sim, 0, 0, 0); } }
 function creditos() { on(show(`<section class="pg"><div>${topo('Créditos')}${CREDITOS}</div></section>`), a => a === 'v' && titulo()); }
 
 function escolha() {
@@ -73,11 +74,11 @@ function layout() {
   const probe = document.createElement('div'); probe.style.cssText = 'position:absolute;visibility:hidden;padding:var(--st) var(--sr) var(--sb) var(--sl)'; jogo.append(probe); const q = getComputedStyle(probe), [st, sr, sb, sl] = ['Top', 'Right', 'Bottom', 'Left'].map(k => parseFloat(q['padding' + k]) || 0); probe.remove();
   M.pads = [0, ...(two ? [1] : [])].map(i => new Pad(i, f2f && i === 1, M.defs[i].color)); M.huds = [new Placar(M.defs, cfg.rounds, false)]; if (f2f) M.huds.push(new Placar(M.defs, cfg.rounds, true)); const S = (e, o) => { for (const k in o) e.style[k] = typeof o[k] === 'number' ? o[k] + 'px' : o[k]; };
   let cv, inset = { t: 0, b: 0 }; const ph = P ? Math.round(Math.max(176, Math.min(230, H * .245))) : Math.min(H * .72, 250);
-  if (f2f) { const a = ph + st, b = ph + sb, h = H - a - b, y = Math.floor(h / 2); cv = [0, a, W, y * 2]; S(M.pads[0].el, { left: 0, right: 0, bottom: 0, height: b, paddingBottom: sb }); S(M.pads[1].el, { left: 0, right: 0, top: 0, height: a, paddingBottom: st }); S(M.huds[0].el, { top: a + y, height: y }); S(M.huds[1].el, { top: a, height: y }); inset = { t: 30, b: 0 }; }
+  if (f2f) { const a = ph + st, b = ph + sb, h = H - a - b, y = Math.floor(h / 2); cv = [0, a, W, y * 2]; S(M.pads[0].el, { left: 0, right: 0, bottom: 0, height: b, paddingBottom: sb }); S(M.pads[1].el, { left: 0, right: 0, top: 0, height: a, paddingBottom: st }); S(M.huds[0].el, { top: a + y, height: y }); S(M.huds[1].el, { top: a, height: y }); inset = { t: 46, b: 0 }; M.huds.forEach(h => h.el.classList.add('ff')); }
   else if (P) { const b = ph + sb + 20; cv = [0, 0, W, H - b]; S(M.pads[0].el, { left: 0, right: 0, bottom: 0, height: b, paddingBottom: sb }); S(M.huds[0].el, { top: st, height: H - b - st }); inset = { t: 60 + st, b: 0 }; }
-  else { cv = [0, 0, W, H]; M.pads.forEach((p, i) => S(p.el, two ? { [i ? 'right' : 'left']: 0, width: W / 2, bottom: 0, height: ph + sb, paddingLeft: i ? 0 : sl, paddingRight: i ? sr : 0, paddingBottom: sb } : { left: 0, right: 0, bottom: 0, height: ph + sb, paddingLeft: sl, paddingRight: sr, paddingBottom: sb })); S(M.huds[0].el, { top: st, height: H - st, paddingLeft: sl, paddingRight: sr }); inset = { t: 44 + st, b: two ? Math.min(H * .20, 110) : H * .08 }; }
-  M.pads.forEach(p => { p.el.classList.toggle('solid', P); jogo.append(p.el); }); M.huds.forEach(h => jogo.append(h.el)); S(gl, { left: cv[0], top: cv[1], width: cv[2], height: cv[3] }); view.inset = inset; view.resize(cv[2], cv[3], f2f);
-  const pz = document.createElement('button'); pz.className = 'pz'; pz.setAttribute('aria-label', 'Pausar'); pz.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pausa(true); }); pz.addEventListener('click', () => pausa(true)); S(pz, f2f ? { right: 0, top: cv[1] + cv[3] / 2 - 22 } : { left: W / 2 - 24, top: st + 38 }); jogo.append(pz); M.pads.forEach(p => { p.measure(); p.status(M.sim.f[p.i]); }); M.fimEl = null; if (M.sim.phase === 'end') fim();
+  else { cv = [0, 0, W, H]; M.pads.forEach((p, i) => S(p.el, two ? { [i ? 'right' : 'left']: 0, width: W / 2, bottom: 0, height: ph + sb, paddingLeft: i ? 0 : sl, paddingRight: i ? sr : 0, paddingBottom: sb } : { left: 0, right: 0, bottom: 0, height: ph + sb, paddingLeft: sl, paddingRight: sr, paddingBottom: sb })); S(M.huds[0].el, { top: st, height: H - st, paddingLeft: sl, paddingRight: sr }); inset = { t: 44 + st, b: 54 + sb }; const g = document.createElement('div'); g.className = 'rodape'; g.style.height = 74 + sb + 'px'; jogo.append(g); }
+  jogo.classList.toggle('inv', cfg.ctrl === 'inv'); jogo.classList.toggle('dois', two); M.pads.forEach(p => { p.solid = P; p.el.classList.toggle('solid', P); jogo.append(p.el); }); const vin = document.createElement('div'); vin.className = 'vin'; S(vin, { left: cv[0], top: cv[1], width: cv[2], height: cv[3] }); jogo.prepend(vin); M.huds.forEach(h => jogo.append(h.el)); S(gl, { left: cv[0], top: cv[1], width: cv[2], height: cv[3] }); view.inset = inset; view.resize(cv[2], cv[3], f2f);
+  const pz = document.createElement('button'); pz.className = 'pz'; pz.setAttribute('aria-label', 'Pausar'); pz.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pausa(true); }); pz.addEventListener('click', () => pausa(true)); S(pz, f2f ? { left: W / 2 - 24, top: cv[1] + cv[3] / 2 - 22 } : { left: W / 2 - 24, top: st + 38 }); jogo.append(pz); M.pads.forEach(p => { p.measure(); p.status(M.sim.f[p.i]); }); M.fimEl = null; if (M.sim.phase === 'end') fim();
 }
 function fim() {
   if (!M || M.fimEl) return; M.fimEl = true; const P = portrait(), f2f = P && modo === 2; M.pads.forEach(p => { p.clear(); p.el.hidden = true; });
@@ -91,17 +92,17 @@ function fecharLuta() { token++; cancelAnimationFrame(raf); if (M) { M.wake && M
 
 const EV = {
   swing: e => A.play('swing', { heavy: e.special ? 2 : e.heavy, pitch: voz(e.i) }), hit: e => { A.play('hit', { p: e.p, elem: e.elem, pitch: voz(e.i) }); vib(e.p > 1 ? 45 : e.p ? 25 : 12); }, block: e => A.play('block'), parry: e => { A.play('parry'); vib(20); }, counter: e => A.play('parry'), gbreak: e => { A.play('gbreak'); vib([40, 30, 60]); M.huds.forEach(h => h.gn[e.i] = 80); },
-  special: e => M.huds.forEach(h => h.special(e.i, e.name)), super: e => { A.play('super'); vib(60); }, spawn: e => e.ent.k !== 'zone' && e.ent.k !== 'fx' && A.play('elem', { elem: e.ent.elem }), erupt: e => A.play('elem', { elem: e.ent.elem }), burst: () => { }, clash: () => A.play('gbreak'), heal: () => A.play('heal'), freeze: () => A.play('freeze'), thaw: () => A.play('freeze'), blink: e => e.out || A.play('elem', { elem: 'sombra' }), land: e => A.play('land', { hard: e.hard }), wall: () => A.play('land', { hard: 1 }), dash: () => A.play('swing', { heavy: 0 }), deny: () => A.play('deny'), fight: () => A.play('gong'), ko: () => { A.play('ko'); vib([90, 40, 120]); }, timeup: () => A.play('bell'), roundEnd: () => A.play('crowd', { d: 2.2, g: .3 }), matchEnd: () => A.play('gong'),
-}, voz = i => ({ yuki: 1.75, nox: 1.6, iara: 1.65, rocha: .74, zhen: .92, volt: 1.08 }[M.defs[i].id] || 1);
+  special: e => M.huds.forEach(h => h.special(e.i, e.name)), super: e => { A.play('super'); vib(60); }, spawn: e => e.ent.k !== 'zone' && e.ent.k !== 'fx' && A.play('elem', { elem: e.ent.elem }), erupt: e => A.play('elem', { elem: e.ent.elem }), burst: () => { }, clash: () => A.play('gbreak'), heal: e => e.drain || A.play('heal'), freeze: () => A.play('freeze'), thaw: () => A.play('freeze'), blink: e => e.out || A.play('elem', { elem: M.defs[e.i].elem === 'alma' ? 'alma' : 'sombra' }), land: e => A.play('land', { hard: e.hard }), wall: () => A.play('land', { hard: 1 }), dash: () => A.play('swing', { heavy: 0 }), deny: () => A.play('deny'), fight: () => A.play('gong'), ko: () => { A.play('ko'); vib([90, 40, 120]); }, timeup: () => A.play('bell'), roundEnd: () => A.play('crowd', { d: 2.2, g: .3 }), matchEnd: () => A.play('gong'),
+}, voz = i => ({ seco: .62, loira: 1.95, cramunhao: .60, saco: .56, yuki: 1.75, nox: 1.6, iara: 1.65, rocha: .74, zhen: .92, volt: 1.08 }[M.defs[i].id] || 1);
 function step() {
   const s = M.sim, inp = [M.pads[0].read(), M.bot ? M.bot.think(s) : M.pads[1].read()]; s.tick(inp); M.huds.forEach(h => h.tick());
   if (s.ev.length) { const ev = s.ev.splice(0); for (const e of ev) if (EV[e.e]) EV[e.e](e); view.handle(ev, s); if (ev.some(e => e.e === 'matchEnd')) fim(); }
 }
 function loop(now) {
   raf = requestAnimationFrame(loop); if (!M || !M.run) return; let raw = (now - M.last) / 1000; M.last = now; const dt = Math.min(.05, Math.max(0, raw)), s = M.sim, sc = s.phase === 'ko' && s.pt < 46 && s.f.some(f => f.hp <= 0) ? .34 : 1; M.acc += dt * sc; let n = 0; while (M.acc >= DT && n < 4) { step(); if (!M) return; M.acc -= DT; n++; } if (n === 4) M.acc = 0;
-  view.frame(s, M.acc / DT, s.sfr > 0 ? dt * .35 : dt * sc, dt); M.huds.forEach(h => h.update(s)); M.pads.forEach(p => p.status(s.f[p.i]));
-  // resolução adaptativa para manter a luta fluida
+  // o ajuste de resolução vem antes do desenho: redimensionar apaga a tela
   if (cfg.qual === 'auto' && raw < .25) { M.ft += (raw * 1000 - M.ft) * .04; if (++M.slowN > 75) { if (M.ft > 21 && view.scale > .5) { view.scale = Math.max(.5, view.scale * .84); view.resize(view.w, view.h); M.slowN = 0; M.ft = 17; } else if (M.ft > 26 && view.q > 0) { view.setQuality(0); view.scale = .7; view.resize(view.w, view.h); M.slowN = 0; M.ft = 17; } } }
+  view.frame(s, M.acc / DT, s.sfr > 0 ? dt * .35 : dt * sc, dt); M.huds.forEach(h => h.update(s)); M.pads.forEach(p => p.status(s.f[p.i]));
 }
 addEventListener('pointerup', () => A.unlock(), { passive: true });
 let rs = 0; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (M) { layout(); if (!M.run) view.frame(M.sim, 0, 0, 0); } }, 90); });

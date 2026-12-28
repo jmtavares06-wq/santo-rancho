@@ -169,13 +169,14 @@ export class Sim {
       const dir = Math.sign(o.x - f.x) || f.dir; this.emit('block', { x: h.x, y: h.y, i: o.i, p: h.heavy || 0, elem: h.elem });
       if (o.hp <= 0) { this.ko(o, f, h); return true; }
       if (o.guard <= 0) { o.guard = 0; this.set(o, 'stun', { stunMax: 88, vx: dir * 2 }); this.emit('gbreak', { x: o.x, y: 1.2, i: o.i }); this.stop = 12; }
-      else { this.set(o, 'bhit', { stunMax: h.bstun || 14, vx: dir * Math.min(4, (h.kb || 2) * .8) }); this.stop = 3 + (h.heavy || 0); if (Math.abs(o.x) > WALL - .1 && h.melee) f.vx = -dir * 3; }
+      else { this.set(o, 'bhit', { stunMax: h.bstun || 14, vx: dir * Math.max(-3, Math.min(4, (h.kb || 2) * .8)) }); this.stop = 3 + (h.heavy || 0); if (Math.abs(o.x) > WALL - .1 && h.melee) f.vx = -dir * 3; }
       return true;
     }
     const wasCombo = ['hit', 'fly', 'stun', 'frozen'].includes(o.st), counterHit = o.st === 'atk' && o.t < (m.act ? m.act[0] : 14);
     f.combo = wasCombo ? f.combo + 1 : 1; const scale = Math.max(.35, 1 - (f.combo - 1) * .1) * (h.super && !h.melee ? 1.15 : 1);
     const dmg = h.dmg * f.c.atk * scale * (counterHit ? 1.2 : 1), dir = h.melee || h.zone ? (Math.sign(o.x - (h.cx ?? f.x)) || f.dir) : (h.dir || f.dir), air = o.y > .05 || o.st === 'fly';
     this.damage(o, f, dmg); f.dmgDealt += dmg; f.fury = Math.min(100, f.fury + (h.super ? 0 : dmg * 1.25)); o.fury = Math.min(100, o.fury + dmg * .85);
+    if (h.drain && f.hp > 0) { f.hp = Math.min(f.max, f.hp + dmg * h.drain); this.emit('heal', { i: f.i, drain: 1 }); }
     if (h.burn) o.burn = Math.max(o.burn, h.burn * 20); if (h.slow) o.slowT = h.slow;
     const p = h.super ? 2 : (h.heavy || (h.special ? 2 : 0));
     this.emit('hit', { x: h.x, y: h.y, p, elem: h.elem, i: o.i, dmg, combo: f.combo, ch: counterHit, dir, zone: h.zone || 0 });

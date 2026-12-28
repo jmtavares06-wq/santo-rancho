@@ -13,7 +13,7 @@ export class Placar {
     if (s.phase === 'intro') { if (s.round === 1) { if (s.pt < 75) return `<span class="ap">${n(0)}<small>${this.d[0].title}</small></span>`; if (s.pt < 150) return `<span class="ap z">${n(1)}<small>${this.d[1].title}</small></span>`; return 'Round 1'; } return s.wins[0] === this.R - 1 && s.wins[1] === this.R - 1 ? 'Round final' : 'Round ' + s.round; }
     if (s.phase === 'fight') return s.pt < 42 ? 'Lutem!' : '';
     if (s.phase === 'ko') { if (s.pt < 74) return s.f.some(f => f.hp <= 0) ? 'Nocaute' : 'Tempo!'; if (s.winner < 0) return 'Empate'; const f = s.f[s.winner]; return `${f.c.name} vence<small>${f.hp >= f.max ? 'Vitória perfeita' : 'Round ' + s.round}</small>`; }
-    if (s.phase === 'end') return s.over === -2 ? 'Empate' : `${s.f[s.over].c.name} venceu<small>${s.wins[0]} a ${s.wins[1]}</small>`; return '';
+    if (s.phase === 'end') return s.over === -2 ? 'Empate' : `${s.f[s.over].c.name} venceu<small>${s.f[s.over].c.fala}</small>`; return '';
   }
   update(s) {
     for (let i = 0; i < 2; i++) {

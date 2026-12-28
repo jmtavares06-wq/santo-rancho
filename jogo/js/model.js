@@ -74,30 +74,73 @@ function decode(buf, base, p) {
   return g;
 }
 
+// Poros: relevo fino que se repete (RG = inclinação, A = profundidade), gerado uma única vez.
+let poros = null;
+function poreTex() {
+  if (poros) return poros;
+  const N = 256, h = new Float32Array(N * N); let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (let k = 0; k < 760; k++) { // cavidades de tamanhos diferentes
+    const x = r() * N, y = r() * N, R = 1.6 + r() * 2.6, d = .5 + r() * .5, e = .7 + r() * .6;
+    for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const q = Math.exp(-(i * i * e + j * j / e) / (R * R)); h[((y + j + N) % N | 0) * N + ((x + i + N) % N | 0)] -= q * d; }
+  }
+  for (let k = 0; k < 260; k++) { // sulcos finos entre os poros
+    let x = r() * N, y = r() * N, a = r() * 6.28; for (let i = 0; i < 26; i++) { x = (x + Math.cos(a) + N) % N; y = (y + Math.sin(a) + N) % N; a += (r() - .5) * .5; h[(y | 0) * N + (x | 0)] -= .28; }
+  }
+  const d = new Uint8Array(N * N * 4), at = (x, y) => h[((y + N) % N) * N + (x + N) % N];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = (y * N + x) * 4, c = v => Math.max(0, Math.min(255, v)); d[o] = c(128 - (at(x + 1, y) - at(x - 1, y)) * 95); d[o + 1] = c(128 + (at(x, y + 1) - at(x, y - 1)) * 95); d[o + 2] = 255; d[o + 3] = c(255 + at(x, y) * 190); }
+  poros = new THREE.DataTexture(d, N, N); poros.wrapS = poros.wrapT = THREE.RepeatWrapping; poros.magFilter = THREE.LinearFilter; poros.minFilter = THREE.LinearMipmapLinearFilter; poros.generateMipmaps = true; poros.anisotropy = 4; poros.needsUpdate = true; return poros;
+}
 // Pele: difusão de luz sob a superfície (terminador avermelhado) + contorno de energia quando um poder está ativo.
-function patch(mat, fx, skin) {
+// Cabelo: reflexo alongado que corre pelos fios (dois lobos, um branco e um da cor do cabelo), com fios de tons diferentes.
+const FIO = `float fh( vec2 p ) { return fract( sin( dot( p, vec2( 41.3, 289.1 ) ) ) * 43758.5453 ); }
+  float fn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( fh( i ), fh( i + vec2( 1, 0 ) ), f.x ), mix( fh( i + vec2( 0, 1 ) ), fh( i + vec2( 1, 1 ) ), f.x ), f.y ); }`;
+function patch(mat, fx, skin, sss = 1, hair = false, pano = false) {
   mat.onBeforeCompile = s => {
     s.uniforms.uFx = fx.color; s.uniforms.uFxA = fx.amount; s.uniforms.uSweat = fx.sweat;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec3 uFx; uniform float uFxA; uniform float uSweat;`);
     if (skin) {
+      s.uniforms.uPore = { value: poreTex() }; s.uniforms.uSss = { value: sss };
+      s.fragmentShader = s.fragmentShader.replace('uniform float uSweat;', 'uniform float uSweat; uniform sampler2D uPore; uniform float uSss;');
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', `mapN.xy *= normalScale;
+        mapN.xy += ( texture2D( uPore, vNormalMapUv * 26. ).xy * 2. - 1. ) * .42;`));
       s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>',
         THREE.ShaderChunk.lights_physical_pars_fragment.replace(
           'vec3 irradiance = dotNL * directLight.color;',
           `vec3 irradiance = dotNL * directLight.color;
           { float rawNL = dot( geometryNormal, directLight.direction );
-            vec3 wr = vec3( .42, .16, .09 );
+            vec3 wr = mix( vec3( .10, .09, .08 ), vec3( .42, .16, .09 ), uSss );
             vec3 wrapNL = clamp( ( rawNL + wr ) / ( 1. + wr ), 0., 1. );
             reflectedLight.directDiffuse += max( wrapNL * wrapNL - dotNL * dotNL, 0. ) * .8 * directLight.color * BRDF_Lambert( material.diffuseColor ); }`));
       s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix( roughnessFactor, .30, uSweat * .75 );`);
+        { vec4 po = texture2D( uPore, vMapUv * 26. ); float gz = dot( diffuseColor.rgb, vec3( .333 ) );
+          roughnessFactor = clamp( mix( roughnessFactor, .30, uSweat * .75 ) + ( .72 - po.a ) * .38 - gz * .10, .16, 1. ); diffuseColor.rgb *= .90 + .12 * po.a; }`);
+    }
+    if (hair) {
+      s.uniforms.uFio = { value: hair === true ? 1 : hair - 1 };
+      s.fragmentShader = s.fragmentShader.replace('uniform float uSweat;', 'uniform float uSweat; uniform float uFio; ' + FIO)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        float fio = fn( vec2( vMapUv.x * 260., vMapUv.y * 5. ) ) * .6 + fn( vec2( vMapUv.x * 90., vMapUv.y * 2.5 ) ) * .4; fio = mix( .5, fio, step( .75, uFio ) ); diffuseColor.rgb *= .62 + .72 * fio;`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { vec3 dpx = dFdx( vViewPosition ), dpy = dFdy( vViewPosition ); vec2 sx = dFdx( vMapUv ), sy = dFdy( vMapUv ); vec3 T = dpy * sx.x - dpx * sy.x; T = normalize( T + vec3( 1e-6 ) ); T = normalize( T - normal * dot( T, normal ) ); vec3 V = normalize( vViewPosition ), luz = vec3( 0. );
+          #if NUM_DIR_LIGHTS > 0
+          for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) { vec3 L = directionalLights[ i ].direction, Hh = normalize( L + V ); float nl = smoothstep( -.25, .55, dot( normal, L ) ), a1 = dot( normalize( T + normal * ( fio * .34 - .28 ) ), Hh ), a2 = dot( normalize( T + normal * ( fio * .40 + .02 ) ), Hh );
+            luz += directionalLights[ i ].color * nl * ( pow( sqrt( max( 0., 1. - a1 * a1 ) ), 130. ) * .055 * ( .3 + fio ) + diffuseColor.rgb * pow( sqrt( max( 0., 1. - a2 * a2 ) ), 26. ) * .42 * fio ); }
+          #endif
+          reflectedLight.directSpecular = reflectedLight.directSpecular * .12 + luz * step( .25, uFio ); reflectedLight.indirectSpecular *= .45; }`);
+    }
+    if (pano) { // tecido: trama fina e penugem na borda, em vez de plástico
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 w = vMapUv * 1300.; float tr = sin( w.x ) * sin( w.y ), px = max( length( dFdx( w ) ), length( dFdy( w ) ) ); diffuseColor.rgb *= 1. + .07 * tr * smoothstep( 2.6, .8, px ); }`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { float bo = pow( 1. - saturate( dot( normal, normalize( vViewPosition ) ) ), 3. ); reflectedLight.indirectDiffuse += ( diffuseColor.rgb + .04 ) * bo * .55; }`);
     }
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       { float rim = pow( 1. - abs( dot( normalize( vViewPosition ), normal ) ), 2.2 );
         outgoingLight = mix( outgoingLight, outgoingLight * .55 + uFx * ( .10 + rim * 1.5 ), uFxA ); }
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => skin ? 'skinfx' : 'clothfx';
+  mat.customProgramCacheKey = () => skin ? 'skinfx' : hair ? 'hairfx' : pano ? 'panofx' : 'clothfx';
   return mat;
 }
 
@@ -108,15 +151,20 @@ export async function createModel(id, glowColor) {
   for (const [k, m] of Object.entries(meta.mats)) {
     const t = maps[k];
     const mat = new THREE.MeshStandardMaterial({
-      map: t.map, normalMap: t.nrm || null, roughness: m.rough, metalness: 0,
+      map: t.map, normalMap: t.nrm || null, roughness: m.rough, metalness: m.metal || 0,
       side: m.ds ? THREE.DoubleSide : THREE.FrontSide, alphaTest: m.cut || 0,
     });
     if (t.nrm) mat.normalScale.setScalar(k === 'skin' ? .8 : 1);
     if (k === 'hair') mat.alphaToCoverage = true;
+    if (m.em) { mat.emissiveMap = t.map; mat.emissive = new THREE.Color(0xffffff); mat.emissiveIntensity = m.em; }
     if (m.blend) { mat.transparent = true; mat.depthWrite = false; mat.polygonOffset = true; mat.polygonOffsetFactor = -2; }
     if (m.col) mat.color.setRGB(...m.col);
-    if (t.glow) { mat.emissiveMap = t.glow; mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = 0; }
-    mats[k] = patch(mat, fx, k === 'skin');
+    if (t.glow) { mat.emissiveMap = t.glow; mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = m.bg || 0; }
+    if (m.metal) mat.envMapIntensity = 1.7;
+    if (m.em2) { mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = m.em2 * .5; }
+    if (m.vidro) { mat.transparent = true; mat.opacity = .86; mat.envMapIntensity = 2.2; }
+    if (k === 'cape' || k === 'horn') mat.side = THREE.FrontSide;
+    mats[k] = patch(mat, fx, k === 'skin', m.sss ?? 1, k === 'hair' && 1 + (m.fio ?? 1), k === 'cloth' || k === 'shell');
   }
   const root = new THREE.Group(), bones = [], byName = {};
   for (const [name, parent, x, y, z] of meta.bones) {
@@ -130,15 +178,17 @@ export async function createModel(id, glowColor) {
   meta.prims.forEach((p, i) => {
     const mesh = new THREE.SkinnedMesh(geos[i], mats[p.mat]);
     mesh.bind(skeleton, ident); mesh.frustumCulled = false;
-    mesh.castShadow = !['eye', 'lash', 'brow', 'teeth'].includes(p.mat); mesh.receiveShadow = true;
+    mesh.castShadow = !['eye', 'lash', 'brow', 'teeth', 'fur0', 'fur1'].includes(p.mat); mesh.receiveShadow = true;
     if (p.om) morphs.push(mesh);
     root.add(mesh);
   });
+  const bg = meta.mats.skin.bg || .5; // as marcas de poder ficam sempre acesas de leve
+  mats.skin.emissiveIntensity = bg;
   return {
     id, root, bones, byName, mats, fx, meta, skeleton,
     // 0 piscar, 1 grito, 2 dor, 3 raiva
     face(i, v) { for (const m of morphs) m.morphTargetInfluences[i] = v; },
-    glow(v) { mats.skin.emissiveIntensity = v; },
+    glow(v) { mats.skin.emissiveIntensity = Math.max(bg, v); for (const [k, m] of Object.entries(meta.mats)) if (k !== 'skin' && k !== 'eye') { if (m.em2) mats[k].emissiveIntensity = m.em2 * (.5 + v * 1.6); else if (m.glow) mats[k].emissiveIntensity = Math.max(m.bg || 0, v * .8); } if (mats.eye.emissiveMap) mats.eye.emissiveIntensity = meta.mats.eye.em * (1 + v * .8); },
     dispose() { skeleton.dispose(); for (const m of Object.values(mats)) m.dispose(); root.removeFromParent(); },
   };
 }

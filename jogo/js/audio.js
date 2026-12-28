@@ -11,6 +11,11 @@ const EL = {
   fogo: t => { noise(t, .7, 500, 160, .55, .6); noise(t, .5, 2400, 600, .16, .6); tone(t, .4, 90, 40, .4); }, gelo: t => { for (let i = 0; i < 6; i++) tone(t + i * .025, .28, R(1800, 5200), R(1500, 4000), .07, 'triangle'); noise(t, .3, 6000, 2500, .22, 2); },
   raio: t => { for (let i = 0; i < 7; i++) noise(t + i * .03 * R(.6, 1.4), .06, R(2500, 7000), 900, .34, 3); tone(t, .4, 130, 45, .4, 'sawtooth'); noise(t + .05, .8, 260, 60, .5, .5); }, terra: t => { tone(t, .55, 80, 28, .9); noise(t, .6, 340, 70, .7, .5); for (let i = 0; i < 5; i++) noise(t + .1 + i * .06, .07, R(300, 1200), 200, .24, 2); },
   sombra: t => { tone(t, .6, 70, 190, .3, 'sawtooth'); noise(t, .6, 180, 900, .28, 3, 'bandpass', fx, .18); tone(t, .7, 340, 60, .18); }, agua: t => { noise(t, .7, 900, 280, .5, .8); for (let i = 0; i < 6; i++) tone(t + R(0, .35), .09, R(350, 800), R(900, 1500), .09); }, chi: t => { for (const f of [220, 330, 440, 660]) tone(t, 1, f, f * 1.01, .10, 'sine', fx, .03); noise(t, .4, 1400, 400, .2, 1); }, vento: t => { noise(t, .8, 350, 1500, 1, 2.2, 'bandpass', fx, .2); noise(t + .1, .6, 900, 300, .6, 2); },
+
+  podre: t => { for (let i = 0; i < 9; i++) tone(t + i * .045 + R(0, .02), .10, R(70, 190), R(45, 120), .30, 'sawtooth'); noise(t, .5, 420, 140, .55, 2.4); for (let i = 0; i < 5; i++) tone(t + R(.05, .5), .06, R(180, 420), R(420, 900), .10); },
+  alma: t => { for (const [f, g] of [[930, .16], [1240, .12], [1710, .09]]) { tone(t, .16, f * .7, f * 1.25, g, 'sawtooth', fx, .03); tone(t + .14, .62, f * 1.25, f * .82, g, 'sawtooth', fx, .02); } noise(t, .7, 2600, 1500, .34, 2.2, 'bandpass', fx, .06); noise(t, .8, 5200, 2600, .12, 1, 'bandpass', fx, .06); },
+  inferno: t => { tone(t, 1.1, 66, 38, .6, 'sawtooth', fx, .06); tone(t, 1.0, 71, 41, .4, 'sawtooth', fx, .06); noise(t, .9, 420, 110, .7, .6); noise(t, .6, 1800, 420, .14, .7); },
+  praga: t => { for (const f of [148, 163, 187, 214]) tone(t + R(0, .08), R(.5, .8), f, f * R(.9, 1.15), .10, 'sawtooth', fx, .1); noise(t, .6, 900, 1400, .10, 4, 'bandpass', fx, .15); for (let i = 0; i < 8; i++) noise(t + i * .04, .03, R(2600, 5200), 1800, .16, 6); },
 };
 let last = 0;
 export function play(n, a = {}) {

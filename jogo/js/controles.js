@@ -7,29 +7,40 @@ addEventListener('keydown', e => { if (e.repeat) return; KEYS.forEach((m, i) => 
 addEventListener('keyup', e => KEYS.forEach((m, i) => m[e.code] && keys[i].delete(m[e.code])));
 addEventListener('blur', () => keys.forEach(k => k.clear()));
 
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+export const ICO = {
+  P: svg('<path d="M4 6.6a2 2 0 0 1 4 0V10H4zM8.7 5.2a2 2 0 0 1 4 0V10h-4zM13.400 5.700a1.900 1.900 0 0 1 3.800 0V10h-3.800zM17.900 7.200a1.600 1.600 0 0 1 3.200 0V13h-3.200zM4 10.900h8.600a1.900 1.900 0 0 1 0 3.800H9.500v1h3.100c1.700 0 2.900-1.200 2.900-2.800 0-.8-.3-1.500-.8-2h2.500V14h3.900v1.500c0 3.200-2.600 5.500-5.900 5.500H10c-3.500 0-6-2.300-6-5.700z"/>'),
+  K: svg('<path d="M6.500 2.500h6.300l.5 9 6 3.300c1.600.9 2.400 2 2.400 3.700v.5H6zM5.900 20h15.800v1.700H5.900z"/>'),
+  B: svg('<path d="M12 2l8.200 3v6.200c0 5-3.300 8.800-8.200 10.800-4.900-2-8.200-5.800-8.200-10.800V5zm0 2.500L6.100 6.600v4.600c0 3.700 2.300 6.500 5.900 8.200z"/>'),
+  S: svg('<path d="M12.800 1.800c.8 4.300 6.400 6.600 6.400 12.400A7.100 7.100 0 0 1 12 21.800a7.100 7.100 0 0 1-7.200-7.400c0-3.200 1.700-5.200 3.300-6.600.1 2 .8 3.200 2 3.600.9-3.200.2-6.600 2.700-9.600zM12 13.300c-1.500 1.500-2.500 2.600-2.500 4.200A2.500 2.500 0 0 0 12 20a2.500 2.500 0 0 0 2.500-2.500c0-1.600-1-2.700-2.500-4.200z"/>'),
+  X: svg('<path d="M12 .8l2.700 6.300 6-2.300-2.300 6 4.800 3.300-6.500 1.400.5 6.900L12 18l-5.200 4.400.5-6.900L.8 14.100l4.800-3.300-2.300-6 6 2.300z"/>'),
+};
+
 export class Pad {
   constructor(i, rot, color) {
-    this.i = i; this.rot = rot; this.ptr = new Map(); this.x = this.y = 0; this.latch = new Set(); this.held = new Set(); this.base = null; this.upAt = -1e9; this.R = 40;
+    this.i = i; this.rot = rot; this.ptr = new Map(); this.x = this.y = 0; this.latch = new Set(); this.held = new Set(); this.base = null; this.upAt = -1e9; this.R = 34;
     const e = this.el = el('pad p' + (i + 1) + (rot ? ' rot' : '')); this.stk = el('stk'); this.bs = el('bs', '<i></i>'); this.knob = this.bs.firstChild; this.stk.append(this.bs); this.bts = el('bts'); this.k = {};
-    for (const [k, t] of [['P', 'Soco'], ['K', 'Chute'], ['B', 'Defesa'], ['S', 'Poder'], ['X', 'Fúria']]) { const b = this.k[k] = el('k k' + k, t); b.dataset.k = k; this.bts.append(b); }
+    for (const [k, t] of [['P', 'Soco'], ['K', 'Chute'], ['B', 'Defesa'], ['S', 'Poder'], ['X', 'Fúria']]) { const b = this.k[k] = el('k k' + k, ICO[k] + `<span>${t}</span>`); b.dataset.k = k; this.bts.append(b); }
     this.k.S.style.setProperty('--e', color); this.k.X.hidden = true; e.append(this.stk, this.bts);
     e.addEventListener('pointerdown', q => this.down(q)); e.addEventListener('pointermove', q => this.move(q)); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) e.addEventListener(n, q => this.up(q)); e.addEventListener('contextmenu', q => q.preventDefault());
   }
-  measure() { const c = n => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 }; }; this.C = {}; for (const k in this.k) if (!this.k[k].hidden) this.C[k] = c(this.k[k]); const s = this.sr = this.stk.getBoundingClientRect(); this.home = { x: s.left + s.width / 2, y: s.top + s.height * (this.rot ? .42 : .58) }; if (!this.base) this.place(this.home); this.draw(); }
+  measure() { const c = n => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 }; }; this.C = {}; for (const k in this.k) if (!this.k[k].hidden) this.C[k] = c(this.k[k]); const s = this.sr = this.stk.getBoundingClientRect(); const g = this.C.P; this.home = this.solid ? { x: s.left + s.width / 2, y: s.top + s.height * (this.rot ? .42 : .58) } : { x: s.left + Math.min((s.width - (this.i || s.width < 300 ? 50 : 0)) / 2, 86), y: g.y }; this.piso = this.rot ? 0 : innerHeight; if (!this.base) this.place(this.home); this.draw(); }
   place(p) { const s = this.sr, a = this.rot ? s.right - p.x : p.x - s.left, b = this.rot ? s.bottom - p.y : p.y - s.top; this.bs.style.left = a + 'px'; this.bs.style.top = b + 'px'; this.at = p; }
-  near(x, y) { let b = null, d = 1.75; for (const k in this.C) { const c = this.C[k], q = Math.hypot(x - c.x, y - c.y) / c.r; if (q < d) { d = q; b = k; } } return b; }
+  near(x, y) { let b = null, d = 2.3; for (const k in this.C) { const c = this.C[k], q = Math.hypot(x - c.x, y - c.y) / c.r; if (q < d && (k !== 'X' || q < 1.12)) { d = q; b = k; } } return b; }
   down(q) {
     q.preventDefault(); if (q.pointerType === 'mouse' && q.button) return; try { this.el.setPointerCapture(q.pointerId); } catch (e) { }
     const s = this.sr, x = q.clientX, y = q.clientY, inS = x >= s.left && x <= s.right, k = this.near(x, y);
-    if (inS && !(k === 'X' && this.near(x, y) && Math.hypot(x - this.C.X.x, y - this.C.X.y) < this.C.X.r * 1.15)) {
-      if (this.base) return; const again = q.timeStamp - this.upAt < 320 && Math.hypot(x - this.at.x, y - this.at.y) < 80, m = 44;
-      if (!again) this.place({ x: Math.max(s.left + m, Math.min(s.right - m, x)), y: Math.max(s.top + m, Math.min(s.bottom - m, y)) }); this.base = q.pointerId; this.stick(x, y);
+    if (inS && k !== 'X') {
+      if (this.base) return; const again = q.timeStamp - this.upAt < 320 && Math.hypot(x - this.at.x, y - this.at.y) < 70;
+      if (!again) this.place({ x, y }); this.base = q.pointerId; this.stick(x, y);
     } else { this.ptr.set(q.pointerId, k); this.sync(k); }
   }
   move(q) { if (q.pointerId === this.base) this.stick(q.clientX, q.clientY); else if (this.ptr.has(q.pointerId)) { const k = this.near(q.clientX, q.clientY); if (k !== this.ptr.get(q.pointerId)) { this.ptr.set(q.pointerId, k); this.sync(k); } } }
   up(q) { if (q.pointerId === this.base) { this.base = null; this.upAt = q.timeStamp; this.x = this.y = 0; this.draw(); } else if (this.ptr.delete(q.pointerId)) this.sync(); }
-  stick(px, py) { let dx = px - this.at.x, dy = this.at.y - py; if (this.rot) { dx = -dx; dy = -dy; } const l = Math.hypot(dx, dy), m = Math.min(1, l / this.R); if (l < 9) this.x = this.y = 0; else { this.x = dx / l * m; this.y = dy / l * m; if (Math.abs(dy) < Math.abs(dx) * .68) this.y = 0; if (Math.abs(dx) < Math.abs(dy) * .36) this.x = 0; } this.kx = dx / (l || 1) * Math.min(l, 40); this.ky = -dy / (l || 1) * Math.min(l, 40); this.draw(); }
-  draw() { const on = this.base !== null; this.knob.style.transform = on ? `translate(${this.kx || 0}px,${this.ky || 0}px)` : ''; this.bs.style.opacity = on ? 1 : .5; }
+  stick(px, py) { // a base acompanha o dedo quando ele se afasta: inverter a direção é sempre imediato
+    const ax = px - this.at.x, al = Math.abs(ax), lim = this.R * 1.5; if (al > lim) this.place({ x: this.at.x + Math.sign(ax) * (al - lim), y: this.at.y });
+    let dx = px - this.at.x, dy = this.at.y - py; if (this.rot) { dx = -dx; dy = -dy; } if (dy < 0) dy *= Math.max(1, Math.min(2.6, this.R / Math.max(8, Math.abs(this.piso - this.at.y) - 6))); /* perto da borda da tela, agachar pede menos curso */ const l = Math.hypot(dx, dy), m = Math.min(1, l / this.R); if (l < 9) this.x = this.y = 0; else { this.x = dx / l * m; this.y = dy / l * m; if (Math.abs(dy) < Math.abs(dx) * .68) this.y = 0; if (Math.abs(dx) < Math.abs(dy) * .36) this.x = 0; } this.kx = dx / (l || 1) * Math.min(l, 30); this.ky = -dy / (l || 1) * Math.min(l, 30); this.draw(); }
+  draw() { const on = this.base !== null; this.knob.style.transform = on ? `translate(${this.kx || 0}px,${this.ky || 0}px)` : ''; this.bs.classList.toggle('on', on); if (!on && this.home && this.at !== this.home) this.volta = setTimeout(() => { if (this.base === null) this.place(this.home); }, 340); }
   sync(fresh) { this.held = new Set([...this.ptr.values()].filter(Boolean)); if (fresh) this.latch.add(fresh); for (const k in this.k) this.k[k].classList.toggle('on', this.held.has(k)); }
   clear() { this.ptr.clear(); this.base = null; this.x = this.y = 0; this.latch.clear(); this.sync(); this.draw(); }
   // comando deste quadro (toques curtíssimos ficam guardados até serem lidos)

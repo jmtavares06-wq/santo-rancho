@@ -1,0 +1,5 @@
+// Confere que voltar no tempo e refazer dá exatamente o mesmo resultado. node volta.mjs N
+import {Sim,Bot} from '../js/sim.js';import {FIGHTERS} from '../js/data.js';let bad=0,n=0;const R=(()=>{let s=9;return()=>(s=s*48271%2147483647)/2147483647})();
+for(let r=0;r<+process.argv[2];r++)for(const a of FIGHTERS){const b=FIGHTERS[R()*12|0],q=[0,1].map(()=>new Sim(a.id,b.id,{seed:r*7+5})),[A,B]=q,bots=[new Bot(0,2),new Bot(1,2)];bots[0].s=r*31+7;bots[1].s=r*97+3;const hist=[];let t=0;
+while(A.phase!=='end'&&t<30000){const i=[bots[0].think(A),bots[1].think(A)].map(x=>({...x}));A.tick(i);A.ev.length=0;hist.push([B.save(),i]);B.tick(i);B.ev.length=0;t++;if(R()<.12){const k=1+(R()*Math.min(10,hist.length-1)|0),L=hist.slice(-k);B.load(L[0][0]);/* previsão errada */for(let j=0;j<k;j++){B.tick([L[j][1][0],{x:0,y:0,P:R()<.3,K:false,S:R()<.2,B:false,X:false,G:false}])}B.load(L[0][0]);for(let j=0;j<k;j++){const h=hist[hist.length-k+j];h[0]=B.save();B.tick(h[1])}B.ev.length=0}if(hist.length>12)hist.shift();n++;if(A.hash()!==B.hash()){bad++;console.log('DIVERGIU',a.id,b.id,t,A.f.map(f=>f.st),B.f.map(f=>f.st));break}}}
+console.log('quadros',n,'divergências',bad);

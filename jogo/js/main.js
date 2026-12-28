@@ -56,7 +56,7 @@ function arena() { on(show(`<section class="pg"><div>${topo('Onde vai ser?')}<di
 // ---------- luta
 let token = 0;
 async function lutar(arenaId) {
-  const my = ++token; full(); const s = show(`<section class="car"><div class="d">Preparando a arena</div><i><b></b></i></section>`), bar = s.querySelector('b'), pr = v => bar.style.transform = `scaleX(${v})`; pr(.12); A.music('');
+  fecharLuta(); const my = ++token; full(); const s = show(`<section class="car"><div class="d">Preparando a arena</div><i><b></b></i></section>`), bar = s.querySelector('b'), pr = v => bar.style.transform = `scaleX(${v})`; pr(.12); A.music('');
   try {
     if (!view) { view = new View(gl, { q: cfg.qual === 'leve' ? 0 : 1 }); gl.addEventListener('webglcontextlost', e => { e.preventDefault(); if (M) pausa(true); }); gl.addEventListener('webglcontextrestored', () => { if (view && view.arena) { const a = view.arena.id; view.arena = null; view.setArena(a); } }); }
     await Promise.all([view.setArena(arenaId).then(() => pr(.45)), view.setFighters(byId[pick[0]], byId[pick[1]])]); pr(.8); if (my !== token) return;
@@ -66,7 +66,7 @@ async function lutar(arenaId) {
 }
 function iniciar(arenaId) {
   const defs = pick.map(p => byId[p]); M = { sim: new Sim(pick[0], pick[1], { rounds: cfg.rounds, time: cfg.tempo, seed: 1 + Math.random() * 1e9 | 0 }), defs, arenaId, acc: 0, bot: modo === 1 ? new Bot(1, nivel) : null, run: false, pads: [], huds: [], ft: 16, slowN: 0, wake: null };
-  M.sim.ev.length = 0; view.f.forEach(f => f.reset()); jogo.hidden = false; layout(); try { navigator.wakeLock?.request('screen').then(w => { if (M) M.wake = w; else w.release(); }).catch(() => { }); } catch (e) { }
+  M.sim.ev.length = 0; view.vfx.clear(); view.f.forEach(f => f.reset()); jogo.hidden = false; layout(); try { navigator.wakeLock?.request('screen').then(w => { if (M) M.wake = w; else w.release(); }).catch(() => { }); } catch (e) { }
 }
 function layout() {
   if (!M) return; const W = innerWidth, H = innerHeight, P = portrait(), two = modo === 2, f2f = P && two, cs = getComputedStyle(document.documentElement), px = v => parseFloat(cs.getPropertyValue(v)) || 0; M.pads.forEach(p => p.clear()); jogo.textContent = '';

@@ -89,8 +89,8 @@ class Fighter {
 }
 
 function domeGeo(A) { // fotografia 360° projetada: parede distante + chão real em y = 0
-  const nx = 110, ny = 110, pos = [], uv = [], id = [], o = V(0, A.h, A.z), d = V(), az = A.az * Math.PI / 180, e0 = A.el[0] * Math.PI / 180, e1 = A.el[1] * Math.PI / 180;
-  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx, v = j / ny, a = (u - .5) * az, e = e0 + (e1 - e0) * v; d.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); let r = A.R; if (d.y < 0) r = Math.min(r, A.h / -d.y); pos.push(o.x + d.x * r, o.y + d.y * r - .002, o.z + d.z * r); uv.push(u, v); }
+  const nx = 150, ny = 140, pos = [], uv = [], id = [], o = V(0, A.h, A.z), d = V(), az = A.az * Math.PI / 180, e0 = A.el[0] * Math.PI / 180, e1 = A.el[1] * Math.PI / 180;
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx * 1.44 - .22, v = j / ny * 1.36 - .1, /* sobra espelhada além das bordas */ a = (u - .5) * az, e = e0 + (e1 - e0) * v; d.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); let r = A.R; if (d.y < 0) r = Math.min(r, A.h / -d.y); pos.push(o.x + d.x * r, o.y + d.y * r - .002, o.z + d.z * r); uv.push(u, v); }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; id.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(id); return g;
 }
@@ -108,7 +108,7 @@ export class View {
   setQuality(q) { this.q = q; this.vfx.q = q >= 1 ? 1 : .55; const z = q >= 1 ? 2048 : 1024; if (this.key.shadow.mapSize.x !== z) { this.key.shadow.mapSize.set(z, z); if (this.key.shadow.map) { this.key.shadow.map.dispose(); this.key.shadow.map = null; } } this.pr = Math.min(devicePixelRatio || 1, q >= 1 ? 2 : 1.25); this.scale = 1; if (this.w) this.resize(this.w, this.h); }
   resize(w, h, two = this.two) { this.w = w; this.h = h; this.two = two; this.r.setPixelRatio(this.pr * this.scale); this.r.setSize(w, h, false); if (this.copy) { this.copy.tex.dispose(); this.copy = null; } }
   async setArena(id) {
-    const A = ARENAS.find(a => a.id === id); if (this.arena === A) return; const [tx, en] = await Promise.all([loadTex(`assets/arenas/${id}.webp`), loadTex(`assets/arenas/${id}_env.webp`)]); en.mapping = THREE.EquirectangularReflectionMapping; tx.anisotropy = 8;
+    const A = ARENAS.find(a => a.id === id); if (this.arena === A) return; const [tx, en] = await Promise.all([loadTex(`assets/arenas/${id}.webp`), loadTex(`assets/arenas/${id}_env.webp`)]); tx.wrapS = tx.wrapT = THREE.MirroredRepeatWrapping; tx.needsUpdate = true; en.mapping = THREE.EquirectangularReflectionMapping; tx.anisotropy = 8;
     if (this.dome) { this.dome.removeFromParent(); this.dome.geometry.dispose(); this.dome.material.dispose(); } if (this.env) this.env.dispose();
     this.dome = new THREE.Mesh(domeGeo(A), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false, side: THREE.DoubleSide })); this.dome.material.color.setScalar(A.dim || 1); this.dome.renderOrder = -5; this.scene.add(this.dome);
     en.flipY = true; en.needsUpdate = true; this.env = this.pm.fromEquirectangular(en); this.scene.environment = this.env.texture; this.scene.environmentIntensity = A.env; this.scene.environmentRotation.set(0, 0, 0);
@@ -148,7 +148,7 @@ export class View {
   }
   hands = i => this.f[i].hands;
   frame(sim, a, dt, rdt, mode) {
-    if (!this.arena || !this.w) return; const { r, cam } = this;
+    if (!this.arena || !this.w || (sim && this.f.length < 2)) return; const { r, cam } = this;
     if (sim) for (const f of this.f) f.update(sim.f[f.i], sim, a, dt, true); const portrait = this.two, vh = portrait ? Math.floor(this.h / 2) : this.h; cam.aspect = this.w / vh; { const I = this.inset || { t: 0, b: 0 }; this.useH = (vh - I.t - I.b) / vh; cam.setViewOffset(this.w, vh, 0, (I.b - I.t) / 2, this.w, vh); }
     this.vfx.update(dt, this.hands, vh * this.pr * this.scale); this.camera(sim, rdt, mode);
     this.f.forEach((f, i) => { const y = f.y, B = f.m.byName; const pl = f.bone('root', V()), L = f.bone('foot.L', V()), R = f.bone('foot.R', V()), set = (m, q, s, o, h) => { m.position.x = q.x; m.position.z = q.z + .03; const k = clamp(1 - h, 0, 1); m.scale.setScalar(s * (1 + h)); m.material.opacity = o * k * k; }; set(this.ao[i * 3], pl, 1.15, .42, y * .6 + Math.max(0, pl.y - 1) * .3); set(this.ao[i * 3 + 1], L, .50, .55, (L.y - .07) * 2.2); set(this.ao[i * 3 + 2], R, .50, .55, (R.y - .07) * 2.2); });

@@ -155,7 +155,7 @@ export class VFX {
   arc(a, b, hex, life, amp = .1, w = .018) { const B = new Bolt(this.scene, hex, w); B.set(a, b, amp); let last = 0; this.temps.push({ t: 0, life, up: (t, k) => { if (t - last > .035) { last = t; B.set(a, b, amp); } B.core.material.opacity = 1 - k * k; }, end: () => B.dispose() }); }
 
   // ---- entidades da simulação
-  spawn(e) {
+  spawn(e) { if (this.live.has(e.id)) this.gone(this.live.get(e.id).e);
     const E = ELEM[e.elem], v = { e, m: null, acc: 0 }; const mesh = (g, m, s = 1) => { const q = new THREE.Mesh(g, m); q.scale.setScalar(s); q.castShadow = m === this.rockMat || m === this.iceMat; return q; };
     const G = v.m = new THREE.Group(); G.position.set(e.x, e.y, 0);
     if (e.k === 'proj') {

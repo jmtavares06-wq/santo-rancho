@@ -1,0 +1,7 @@
+{
+  "name": "furia-elemental",
+  "private": true,
+  "version": "2.0.0",
+  "engines": { "node": "22.x" },
+  "dependencies": { "ws": "8.18.3" }
+}

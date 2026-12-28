@@ -21,9 +21,10 @@ const dataCache = new Map();
 export function loadData(id) {
   if (!dataCache.has(id)) {
     dataCache.set(id, (async () => {
-      const r = await fetch(`assets/chars/${id}.bin`);
+      const r = await fetch(`assets/chars/${id}.txt`);
       if (!r.ok) throw new Error(`Falha ao carregar ${id} (${r.status})`);
-      const buf = await r.arrayBuffer();
+      const b64 = atob((await r.text()).trim()), by = new Uint8Array(b64.length); for (let i = 0; i < b64.length; i++) by[i] = b64.charCodeAt(i); // malha em base64: abre também em links públicos
+      const buf = by.buffer;
       const n = new DataView(buf).getUint32(0, true);
       const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
       const base = 4 + n;

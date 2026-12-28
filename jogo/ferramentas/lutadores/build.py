@@ -543,7 +543,7 @@ def build(c):
         e=np.concatenate([q['m'][k] for q in L])/10; d['om'].append(w(np.round(np.clip(e*5000,-127*32,127*32)).astype('<i2')))
     meta['prims'].append(d); tv+=len(p); ti+=idx.size//3
   h=json.dumps(meta,separators=(',',':')).encode(); h+=b' '*(-len(h)%4)
-  open(f'{OUT}/{C}.bin','wb').write(struct.pack('<I',len(h))+h+buf.getvalue())
+  import base64; open(f'{OUT}/{C}.txt','w').write(base64.b64encode(struct.pack('<I',len(h))+h+buf.getvalue()).decode())
   print(C,'verts',tv,'tris',ti,'height %.2f'%((J['head'][1]-floor)/10+.17),'KB',sum(os.path.getsize(f'{OUT}/{f}') for f in os.listdir(OUT) if f.startswith(C))//1024,flush=True)
 Image.open(T+'eyelashes_eyelashes01.png').convert('RGBA').resize((256,256),Image.LANCZOS).save(OUT+'/lash.webp',exact=True); Image.open(T+'teeth_teeth_base.png').convert('RGB').resize((256,256),Image.LANCZOS).save(OUT+'/teeth.webp')
 for c in CH:

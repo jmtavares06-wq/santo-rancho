@@ -97,9 +97,14 @@ const FIO = `float fh( vec2 p ) { return fract( sin( dot( p, vec2( 41.3, 289.1 )
   float fn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( fh( i ), fh( i + vec2( 1, 0 ) ), f.x ), mix( fh( i + vec2( 0, 1 ) ), fh( i + vec2( 1, 1 ) ), f.x ), f.y ); }`;
 function patch(mat, fx, skin, sss = 1, hair = false, pano = false) {
   mat.onBeforeCompile = s => {
-    s.uniforms.uFx = fx.color; s.uniforms.uFxA = fx.amount; s.uniforms.uSweat = fx.sweat;
+    s.uniforms.uFx = fx.color; s.uniforms.uFxA = fx.amount; s.uniforms.uSweat = fx.sweat; s.uniforms.uX = fx.x; s.uniforms.uDis = fx.dis; s.uniforms.uBorda = fx.borda; s.uniforms.uSome = fx.some;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform vec3 uFx; uniform float uFxA; uniform float uSweat;`);
+      uniform vec3 uFx, uBorda; uniform float uFxA, uX, uDis, uSome; varying vec3 vRest; uniform float uSweat;
+      float dh( vec3 p ) { return fract( sin( dot( p, vec3( 41.3, 289.1, 97.7 ) ) ) * 43758.5453 ); }
+      float dn( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( mix( dh( i ), dh( i + vec3( 1, 0, 0 ) ), f.x ), mix( dh( i + vec3( 0, 1, 0 ) ), dh( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( dh( i + vec3( 0, 0, 1 ) ), dh( i + vec3( 1, 0, 1 ) ), f.x ), mix( dh( i + vec3( 0, 1, 1 ) ), dh( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }`);
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `void main() { float disN = 1.; if ( uDis > 0. ) { disN = dn( vRest * 9. ) * .62 + dn( vRest * 31. ) * .38 - uDis * 1.12 + .06; if ( disN < 0. ) discard; }
+      if ( uSome > 0. && uSome * 1.05 > .5 + .5 * sin( gl_FragCoord.x * 2.1 + sin( gl_FragCoord.y * .7 ) ) * sin( gl_FragCoord.y * 2.3 ) ) discard;`);
     if (skin) {
       s.uniforms.uPore = { value: poreTex() }; s.uniforms.uSss = { value: sss };
       s.fragmentShader = s.fragmentShader.replace('uniform float uSweat;', 'uniform float uSweat; uniform sampler2D uPore; uniform float uSss;');
@@ -138,7 +143,10 @@ function patch(mat, fx, skin, sss = 1, hair = false, pano = false) {
     }
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       { float rim = pow( 1. - abs( dot( normalize( vViewPosition ), normal ) ), 2.2 );
-        outgoingLight = mix( outgoingLight, outgoingLight * .55 + uFx * ( .10 + rim * 1.5 ), uFxA ); }
+        outgoingLight = mix( outgoingLight, outgoingLight * .55 + uFx * ( .10 + rim * 1.5 ), uFxA );
+        if ( uSome > 0. ) outgoingLight = mix( outgoingLight, uFx * rim * 1.6, uSome );
+        if ( uDis > 0. ) outgoingLight += uBorda * ( smoothstep( .10, .0, disN ) * 7. + smoothstep( .3, .0, disN ) * .5 );
+        if ( uX > 0. ) outgoingLight = mix( outgoingLight, vec3( .10, .30, .55 ) * ( .05 + rim * 1.6 ), uX ); }
       #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => skin ? 'skinfx' : hair ? 'hairfx' : pano ? 'panofx' : 'clothfx';
@@ -147,7 +155,7 @@ function patch(mat, fx, skin, sss = 1, hair = false, pano = false) {
 
 export async function createModel(id, glowColor) {
   const { meta, geos, maps } = await loadData(id);
-  const fx = { color: { value: new THREE.Color(glowColor) }, amount: { value: 0 }, sweat: { value: .15 } };
+  const fx = { color: { value: new THREE.Color(glowColor) }, amount: { value: 0 }, sweat: { value: .15 }, x: { value: 0 }, dis: { value: 0 }, some: { value: 0 }, borda: { value: new THREE.Color(glowColor) } };
   const mats = {};
   for (const [k, m] of Object.entries(meta.mats)) {
     const t = maps[k];
@@ -175,18 +183,18 @@ export async function createModel(id, glowColor) {
     bones.push(b); byName[name] = b;
   }
   const inv = bones.map(b => new THREE.Matrix4().makeTranslation(-b.rest.x, -b.rest.y, -b.rest.z));
-  const skeleton = new THREE.Skeleton(bones, inv), morphs = [], ident = new THREE.Matrix4();
+  const skeleton = new THREE.Skeleton(bones, inv), morphs = [], malhas = [], ident = new THREE.Matrix4();
   meta.prims.forEach((p, i) => {
     const mesh = new THREE.SkinnedMesh(geos[i], mats[p.mat]);
     mesh.bind(skeleton, ident); mesh.frustumCulled = false;
     mesh.castShadow = !['eye', 'lash', 'brow', 'teeth', 'fur0', 'fur1'].includes(p.mat); mesh.receiveShadow = true;
     if (p.om) morphs.push(mesh);
-    root.add(mesh);
+    root.add(mesh); mesh.layers.enable(1); malhas.push(mesh);
   });
   const bg = meta.mats.skin.bg || .5; // as marcas de poder ficam sempre acesas de leve
   mats.skin.emissiveIntensity = bg;
   return {
-    id, root, bones, byName, mats, fx, meta, skeleton,
+    id, malhas, root, bones, byName, mats, fx, meta, skeleton,
     // 0 piscar, 1 grito, 2 dor, 3 raiva
     face(i, v) { for (const m of morphs) m.morphTargetInfluences[i] = v; },
     glow(v) { mats.skin.emissiveIntensity = Math.max(bg, v); for (const [k, m] of Object.entries(meta.mats)) if (k !== 'skin' && k !== 'eye') { if (m.em2) mats[k].emissiveIntensity = m.em2 * (.5 + v * 1.6); else if (m.glow) mats[k].emissiveIntensity = Math.max(m.bg || 0, v * .8); } if (mats.eye.emissiveMap) mats.eye.emissiveIntensity = meta.mats.eye.em * (1 + v * .8); },

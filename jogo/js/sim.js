@@ -260,7 +260,7 @@ export class Sim {
   ko(o, f, h, fim) {
     if (this.phase !== 'fight' && this.phase !== 'finish') return;
     if (!fim && f.hp > 0 && this.wins[f.i] + 1 >= this.opt.rounds) { // último round: abre a chance do golpe final
-      this.phase = 'finish'; this.pt = 0; this.fat = f.i; o.hp = 0; o.burn = 0; for (const e of this.ents) { this.emit('gone', { ent: e }); } this.ents = []; this.stop = 22; f.buf = null; f.combo = 0; o.bPedra = o.bolha = 0;
+      this.phase = 'finish'; this.pt = 0; this.fat = f.i; o.hp = 0; o.burn = 0; for (const e of this.ents) { this.emit('gone', { ent: e }); } this.ents = []; this.stop = 22; f.buf = null; f.combo = 0; o.bolha = 0; for (const q of this.f) q.bFogo = q.bPedra = q.bPedraT = q.bSumir = q.bRaio = q.inverte = 0;
       if (o.y > .05 || h.launch || h.kd) { this.set(o, 'fly', { vy: Math.max(3, (h.launch || 0) * .7), vx: (h.dir || f.dir) * 2.2, y: Math.max(o.y, .01) }); o.bounced = 0; } else this.set(o, 'stun', { stunMax: 99999, vx: (h.dir || f.dir) * 1.5 }); o.air = 0; this.emit('finish', { i: o.i }); return;
     } const dir = h.dir || f.dir, k = (h.kd || h.launch || h.special || o.y > .05 || h.heavy > 1);
     if (k) { this.set(o, 'fly', { vy: Math.max(3.6, (h.launch || 0) * .8), vx: dir * Math.max(2.6, (h.kb || 3) * .8), y: Math.max(o.y, .01), ko: 'back' }); o.bounced = 0; } else this.set(o, 'kneel', { vx: dir * 1.4, ko: 'knees' });

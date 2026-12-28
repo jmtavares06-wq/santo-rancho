@@ -41,9 +41,16 @@ function comoJogar(volta) {
 function ajustes(volta) {
   const D = [['som', 'Efeitos sonoros', [[true, 'Sim'], [false, 'Não']]], ['musica', 'Música', [[true, 'Sim'], [false, 'Não']]], ['vibra', 'Vibração', [[true, 'Sim'], [false, 'Não']]], ['rounds', 'Rounds para vencer', [[1, '1'], [2, '2'], [3, '3']]], ['tempo', 'Tempo do round', [[60, '60 s'], [90, '90 s'], [999, 'Livre']]], ['ctrl', 'Controles na tela', [['disc', 'Discretos'], ['inv', 'Invisíveis']]], ['qual', 'Imagem', [['auto', 'Automática'], ['alta', 'Alta'], ['leve', 'Leve']]]];
   const s = show(`<section class="pg"><div>${topo('Ajustes')}${D.map(([k, t, o]) => `<div class="op"><span>${t}</span><span>${o.map((v, i) => `<button data-a="${k}:${i}" aria-pressed="${cfg[k] === v[0]}">${v[1]}</button>`).join('')}</span></div>`).join('')}<p style="margin-top:14px">Rounds e tempo valem a partir da próxima luta.</p></div></section>`);
-  on(s, (a, b) => { if (a === 'v') return volta(); const [k, i] = a.split(':'); cfg[k] = D.find(d => d[0] === k)[2][i][0]; for (const q of b.parentNode.children) q.setAttribute('aria-pressed', q === b); save(); aplica(); });
+  on(s, (a, b) => { if (a === 'v') return volta(); const [k, i] = a.split(':'); cfg[k] = D.find(d => d[0] === k)[2][i][0]; for (const q of b.parentNode.children) q.setAttribute('aria-pressed', q === b); if (k === 'qual') { delete cfg.esc; delete cfg.q0; AQ.quedas = 0; AQ.para = false; } save(); aplica(); });
 }
-function aplica() { A.setSound(cfg.som); A.setMusic(cfg.musica); jogo.classList.toggle('inv', cfg.ctrl === 'inv'); if (view) { view.setQuality(cfg.qual === 'leve' ? 0 : 1); if (M && !M.run) view.frame(M.sim, 0, 0, 0); } }
+// Qualidade automática: baixa a resolução aos poucos, por fim desliga o acabamento, e lembra o resultado neste aparelho.
+const AQ = { base: 0, quedas: 0, para: false };
+function adapta(ms) {
+  M.ft += (ms - M.ft) * .06; if (AQ.para || ++M.slowN < (M.ft > 30 ? 30 : 60)) return; const muda = () => { view.resize(view.w, view.h); M.slowN = 0; M.ft = 17; cfg.esc = view.scale; cfg.q0 = view.q; save(); };
+  if (AQ.quedas === 2 && AQ.base > 31 && AQ.base < 35.5 && M.ft > 31 && M.ft < 35.5) { AQ.para = true; view.setQuality(1); view.scale = 1; return muda(); } // tela travada em 30 quadros pela economia de bateria: baixar a imagem não ajuda
+  if (M.ft > 21 && view.scale > .5) { if (!AQ.quedas) AQ.base = M.ft; AQ.quedas++; view.scale = Math.max(.5, view.scale * (M.ft > 30 ? .76 : .86)); muda(); } else if (M.ft > 24 && view.q > 0) { view.setQuality(0); view.scale = .75; muda(); }
+}
+function aplica() { A.setSound(cfg.som); A.setMusic(cfg.musica); jogo.classList.toggle('inv', cfg.ctrl === 'inv'); if (view) { const au = cfg.qual === 'auto'; view.setQuality(cfg.qual === 'leve' || au && cfg.q0 === 0 ? 0 : 1); if (au && cfg.esc >= .5 && cfg.esc < 1) { view.scale = cfg.esc; if (view.w) view.resize(view.w, view.h); } if (M && !M.run) view.frame(M.sim, 0, 0, 0); } }
 function creditos() { on(show(`<section class="pg"><div>${topo('Créditos')}${CREDITOS}</div></section>`), a => a === 'v' && titulo()); }
 
 function escolha() {
@@ -162,7 +169,7 @@ function loop(now) {
   if (M.net) { const ad = M.net.adianta(); M.acc += dt * sc * (ad > 1 ? 1 - Math.min(.12, (ad - 1) * .03) : 1); while (M.acc >= DT && n < 5) { if (!stepNet()) { M.acc = Math.min(M.acc, DT); break; } if (!M) return; M.acc -= DT; n++; } vigia(now); }
   else { M.acc += dt * sc; while (M.acc >= DT && n < 4) { step(); if (!M) return; M.acc -= DT; n++; } } if (n >= 4) M.acc = Math.min(M.acc, DT * .5);
   // o ajuste de resolução vem antes do desenho: redimensionar apaga a tela
-  if (cfg.qual === 'auto' && raw < .25) { M.ft += (raw * 1000 - M.ft) * .04; if (++M.slowN > 75) { if (M.ft > 21 && view.scale > .5) { view.scale = Math.max(.5, view.scale * .84); view.resize(view.w, view.h); M.slowN = 0; M.ft = 17; } else if (M.ft > 26 && view.q > 0) { view.setQuality(0); view.scale = .7; view.resize(view.w, view.h); M.slowN = 0; M.ft = 17; } } }
+  if (cfg.qual === 'auto' && raw < .25) adapta(raw * 1000);
   view.frame(s, M.acc / DT, s.sfr > 0 ? dt * .35 : dt * sc, dt); M.huds.forEach(h => h.update(s)); M.pads.forEach(p => p.status(s.f[p.i], s));
 }
 addEventListener('pointerup', () => A.unlock(), { passive: true });

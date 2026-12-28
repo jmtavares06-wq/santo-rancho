@@ -190,9 +190,10 @@ export class VFX {
     else if (e.k === 'wave') { v.em = [0, 1].map(i => waveMat(i, e.dir)); v.em.forEach((m, i) => { const q = mesh(geo.quad, m); q.scale.set(5.2, 3.3, 1); q.position.set(-e.dir * (1.15 + i * .25), 1.62, i ? .55 : -.45); q.renderOrder = i ? 5 : 1; G.add(q); }); }
     else if (e.k === 'hurricane') { v.em = [energyMat(E, { sc: [6, 3], sp: [3, -1.6], th: .40, pw: .4, caps: 1, dark: 1 }), energyMat(E, { sc: [4, 2], sp: [2, -1], th: .45, pw: .4, caps: 1, dark: 1 })]; v.em.forEach((m, i) => { const c = mesh(geo.cone, m); const s = i ? 1.0 : 1.45; c.scale.set(s, 3.6, s); G.add(c); }); }
     else if (e.k === 'fx') { v.em = [energyMat(E, { rim: 1, pw: 2.6, sc: [8, 6], sp: [.2, .4], th: .25, beam: .55 })]; const c = mesh(geo.sph, v.em[0]); c.scale.set(.3, .95, .8); c.position.set(e.dir * .55, 1.05, 0); G.add(c); G.position.y = 0; }
+    if (e.k === 'trap') this.ergue(e, G);
     this.scene.add(G); this.live.set(e.id, v);
     if (e.kind === 'chain') { v.elos = new THREE.InstancedMesh(geo.elo, this.ferro, 58); v.elos.frustumCulled = false; v.elos.castShadow = true; v.gan = mesh(geo.gancho, this.ferro, 1.5); v.gan.castShadow = true; G.add(v.elos, v.gan); G.position.set(0, 0, 0); }
-    else if (e.k === 'bolt') v.b = [new Bolt(this.scene, 0xffe680, .045), new Bolt(this.scene, 0xffc830, .02)];
+    else if (e.k === 'bolt' && e.kind === 'suck') { } else if (e.k === 'bolt') v.b = [new Bolt(this.scene, 0xffe680, .045), new Bolt(this.scene, 0xffc830, .02)];
     if (e.k === 'quake') this.decal(e.x, 'crack', 1.6, 2.4);
   }
   erupt(e) {
@@ -213,6 +214,7 @@ export class VFX {
     if (e.kind === 'strike') { this.light(x, 1.4, 0xfff0a0, 34, 5); this.decal(x, 'scorch', 1.1, 2); for (let i = 0; i < 3; i++) this.arc(V(x + rand(-.5, .5), 5.4, -.3), V(x + rand(-.1, .1), .02, 0), 0xffe680, .24, .24, i ? .02 : .06); this.sparks(x, .1, 14, [2, 1.8, .9], 6); this.flash = .5; }
   }
   burst(e) { const E = ELEM[e.elem], y = Math.max(.12, e.y); this.light(e.x, y, E.hex, 12, 5); this.splash(e.elem, e.x, y, e.kind === 'rock' ? 2 : 1); if (e.kind === 'rock' && y < .4) this.decal(e.x, 'crack', 1, 2); }
+  ergue(e, G) { for (let i = 0; i < 11; i++) { const c = i < 3, m = new THREE.Mesh(geo.ice[i % 2], this.iceMat), h = c ? 1.35 - i * .12 : .4 + (i * 37 % 10) * .06, x = c ? (i - 1) * .2 : ((i * 53 % 20) / 10 - 1) * e.w; m.scale.set(.34 * (c ? 1.3 : .8), h, .34); m.position.set(x, 0, c ? (i % 2) * .12 : ((i * 29 % 14) / 10 - .7) * .5); m.rotation.set(0, i * 1.7, -x * .5); m.castShadow = true; G.add(m); } G.position.y = 0; this.light(e.x, .8, 0x80d0ff, 14, 3); this.shards(e.x, .5, 14, 3.2); this.smoke(e.x, .3, 6, { s: .6, c: [.85, .95, 1], a: .3, up: .4 }); }
   concilia(ents) { const ids = new Set(ents.map(e => e.id)); for (const [id, v] of [...this.live]) if (!ids.has(id)) this.gone(v.e); for (const e of ents) { const v = this.live.get(e.id); if (!v) this.spawn(e); else v.e = e; } }
   gone(e) { const v = this.live.get(e.id); if (!v) return; this.live.delete(e.id); v.m.removeFromParent(); v.m.traverse(o => { if (o.material && !this.fixos.includes(o.material)) o.material.dispose(); }); if (v.b) v.b.forEach(b => b.dispose()); if (v.elos) v.elos.dispose(); }
   clear() { for (const v of [...this.live.values()]) this.gone(v.e); for (const t of this.temps) t.end(); this.temps.length = 0; this.gloom = 0; this.add.list.length = this.nor.list.length = 0; this.lights.forEach(l => { l.k = 0; }); }
@@ -241,7 +243,7 @@ export class VFX {
       else if (e.k === 'fx' && tick) this.add.emit({ x: x + e.dir * .7, y: rand(.4, 1.7), z: rand(-.4, .4), vy: .4, life: .4, s: .06, sp: S.glow, c: [1.6, 1.2, .5] });
     }
     for (let i = this.temps.length - 1; i >= 0; i--) { const t = this.temps[i]; t.t += dt; if (t.t >= t.life) { t.end(); this.temps.splice(i, 1); } else if (dt > 0) t.up(t.t, t.t / t.life); }
-    for (const L of this.lights) { L.k *= Math.exp(-L.d * dt); if (L.k < .02) L.k = 0; L.l.intensity = L.k; }
+    for (const L of this.lights) { L.k *= Math.exp(-L.d * dt); if (L.k < .02) L.k = 0; L.l.intensity = L.k * .42; }
     this.add.update(dt); this.nor.update(dt);
   }
 }

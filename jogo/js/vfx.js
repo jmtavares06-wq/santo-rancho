@@ -213,6 +213,7 @@ export class VFX {
     if (e.kind === 'strike') { this.light(x, 1.4, 0xfff0a0, 34, 5); this.decal(x, 'scorch', 1.1, 2); for (let i = 0; i < 3; i++) this.arc(V(x + rand(-.5, .5), 5.4, -.3), V(x + rand(-.1, .1), .02, 0), 0xffe680, .24, .24, i ? .02 : .06); this.sparks(x, .1, 14, [2, 1.8, .9], 6); this.flash = .5; }
   }
   burst(e) { const E = ELEM[e.elem], y = Math.max(.12, e.y); this.light(e.x, y, E.hex, 12, 5); this.splash(e.elem, e.x, y, e.kind === 'rock' ? 2 : 1); if (e.kind === 'rock' && y < .4) this.decal(e.x, 'crack', 1, 2); }
+  concilia(ents) { const ids = new Set(ents.map(e => e.id)); for (const [id, v] of [...this.live]) if (!ids.has(id)) this.gone(v.e); for (const e of ents) { const v = this.live.get(e.id); if (!v) this.spawn(e); else v.e = e; } }
   gone(e) { const v = this.live.get(e.id); if (!v) return; this.live.delete(e.id); v.m.removeFromParent(); v.m.traverse(o => { if (o.material && !this.fixos.includes(o.material)) o.material.dispose(); }); if (v.b) v.b.forEach(b => b.dispose()); if (v.elos) v.elos.dispose(); }
   clear() { for (const v of [...this.live.values()]) this.gone(v.e); for (const t of this.temps) t.end(); this.temps.length = 0; this.gloom = 0; this.add.list.length = this.nor.list.length = 0; this.lights.forEach(l => { l.k = 0; }); }
 

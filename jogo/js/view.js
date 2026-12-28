@@ -13,7 +13,7 @@ class Fighter {
   constructor(view, model, def, i) {
     this.view = view; this.m = model; this.def = def; this.i = i; this.rig = new Rig(model); this.base = STANCE[def.stance]; this.tuck = POSES.TUCK; this.p = blankPose(); this.q = blankPose(); this.r = blankPose();
     this.sp = {}; for (const k of ['sx', 'sy', 'sz', 'hx', 'hy', 'hz', 'py']) this.sp[k] = new Spring(k[0] === 'h' ? 240 : 170, k[0] === 'h' ? 13 : 14);
-    this.add = {}; this.tr = -1; this.bt = 1; this.bd = 8; this.phase = 0; this.clock = Math.random() * 9; this.blink = 2; this.yaw = (i ? -1 : 1) * Math.PI / 2; this.face = [0, 0, 0, 0]; this.fxA = 0; this.glow = 0; this.head = V(); this.hands = V(); this.limbs = {}; this.sweat = .12; this.x = 0; this.y = 0; this.dir = i ? -1 : 1;
+    this.add = {}; this.tr = -1; this.bt = 1; this.bd = 8; this.phase = 0; this.clock = Math.random() * 9; this.blink = 2; this.yaw = (i ? -1 : 1) * Math.PI / 2; this.face = [0, 0, 0, 0]; this.fxA = 0; this.glow = 0; this.head = V(); this.hands = V(); this.limbs = {}; this.sweat = .12; this.x = 0; this.y = 0; this.desl = 0; this.dir = i ? -1 : 1;
     view.scene.add(model.root); const hx = ELEM[def.elem].hex; this.trail = new Trail(view.scene, hx); this.trail2 = new Trail(view.scene, hx);
   }
   reset() { this.tr = -1; this.bt = 1; this.trail.clear(); this.trail2.clear(); this.fxA = this.glow = 0; for (const s of Object.values(this.sp)) s.x = s.v = 0; this.rig.snap = null; }
@@ -22,9 +22,9 @@ class Fighter {
   // f: estado simulado; a: fração entre ticks; dt: tempo visual
   update(f, sim, a, dt, real) {
     const { rig, base, p } = this, B = this.m.root, go = sim.stop > 0 || (sim.sfr > 0 && sim.sfrF !== f) ? 0 : 1, t = f.t + a * go; this.clock += dt;
-    if (f.tr !== this.tr) { if (this.tr >= 0) { rig.capture(); this.bt = 0; } this.bd = { atk: f.m && f.m.air ? 4 : 5, hit: 3, bhit: 3, fly: 4, frozen: 1, block: 5, down: 5, getup: 7, dash: 5, jump: 5, win: 16, kneel: 5 }[f.st] || 9; this.tr = f.tr; }
+    if (f.tr !== this.tr) { if (this.tr >= 0) { rig.capture(); this.bt = 0; } this.bd = { atk: f.m && f.m.air ? 4 : 5, hit: 3, bhit: 3, fly: 4, frozen: 1, throw: 4, held: 4, block: 5, down: 5, getup: 7, dash: 5, jump: 5, win: 16, kneel: 5 }[f.st] || 9; this.tr = f.tr; }
     this.bt = Math.min(1, this.bt + dt * 60 / this.bd);
-    const ix = f.x + f.vx / 60 * a * go * (sim.phase === 'end' ? 0 : 1), iy = Math.max(0, f.y + (f.y > 0 ? f.vy / 60 * a * go : 0)); this.x = ix; this.y = iy; this.dir = f.dir;
+    this.desl *= Math.exp(-16 * dt); const ix = this.desl + f.x + f.vx / 60 * a * go * (sim.phase === 'end' ? 0 : 1), iy = Math.max(0, f.y + (f.y > 0 ? f.vy / 60 * a * go : 0)); this.x = ix; this.y = iy; this.dir = f.dir;
     const tgt = f.dir * Math.PI / 2, sgn = f.st === 'win' || (sim.phase === 'intro' && sim.round === 1) ? .72 : 1; this.yaw = damp(this.yaw, tgt * sgn, 22, dt); B.rotation.y = this.yaw; B.position.set(ix, iy, 0);
     const mir = f.dir < 0; let limb = null, frozen = false;
     switch (f.st) {
@@ -32,8 +32,9 @@ class Fighter {
       case 'block': case 'bhit': mixPose(this.q, f.low ? POSES.CBLOCK : POSES.BLOCK, f.low ? POSES.CBLOCK : POSES.BLOCK, 0); this.breathe(this.q, .5); break;
       case 'jump': { const k = clamp(.5 + f.vy / 9, 0, 1); mixPose(this.q, pose(base, { fas: 1, fbs: 1, fa: [.11, -.78, .20], fb: [-.13, -.80, -.12], ta: 30, tb: 40 }), this.tuck, Math.sin(k * Math.PI)); break; }
       case 'dash': { const fw = f.dd === f.dir; mixPose(this.q, base, pose(base, fw ? { rx: 20, sx: 16, py: .84, fa: [.1, .10, .42], fb: [-.13, 0, -.42], tb: 50, ta: -10 } : { rx: -12, sx: 10, py: .88, fa: [.1, .07, .30], fb: [-.13, .03, -.40], ta: -8, tb: 30 }), Math.sin(clamp(t / 17, 0, 1) * Math.PI)); break; }
-      case 'atk': { const K = ANIM[f.m.anim]; sample(K, t, f.m.air ? this.tuck : base, this.q); if (f.m.anim === 'heli' && t > 9 && t < 34) this.q.py += .06; if (f.m.anim === 'charge' && t > 12) this.gait(this.q, dt, 5.5); limb = f.m.limb; this.reach(f, t, limb); break; }
+      case 'atk': { const K = ANIM[f.m.anim]; sample(K, t * length(K) / f.m.dur, f.m.air ? this.tuck : base, this.q); if (f.m.anim === 'heli' && t > 9 && t < 34) this.q.py += .06; if (f.m.anim === 'charge' && t > 12) this.gait(this.q, dt, 5.5); limb = f.m.limb; this.reach(f, t, limb); break; }
       case 'hit': { const K = REACT[f.react] || REACT.hitH, L = length(K); sample(K, t < 4 ? t : 4 + (t - 4) / Math.max(1, f.stunMax - 4) * (L - 4), base, this.q); break; }
+      case 'throw': sample(ANIM.throwIt, t, base, this.q); break; case 'held': sample(REACT.held, t, base, this.q); break;
       case 'stun': { const u = t % 140; sample(REACT.stun, t < 90 ? t : 20 + Math.abs(((t - 90) % 140) - 70), base, this.q); if (f.stunMax - t < 14) mixPose(this.q, this.q, base, 1 - (f.stunMax - t) / 14); break; }
       case 'frozen': frozen = f.t > 3; if (!frozen) mixPose(this.q, base, base, 0); break;
       case 'fly': { const k = clamp(.5 - f.vy / 8, 0, 1); mixPose(this.q, pose(FLY, { rx: -28 }), pose(FLY, { rx: -84, py: .55, sx: 8 }), k); if (iy < .5 && f.vy < 0) mixPose(this.q, this.q, DOWN, 1 - iy / .5); break; }

@@ -41,16 +41,21 @@ function comoJogar(volta) {
 function ajustes(volta) {
   const D = [['som', 'Efeitos sonoros', [[true, 'Sim'], [false, 'Não']]], ['musica', 'Música', [[true, 'Sim'], [false, 'Não']]], ['vibra', 'Vibração', [[true, 'Sim'], [false, 'Não']]], ['rounds', 'Rounds para vencer', [[1, '1'], [2, '2'], [3, '3']]], ['tempo', 'Tempo do round', [[60, '60 s'], [90, '90 s'], [999, 'Livre']]], ['ctrl', 'Controles na tela', [['disc', 'Discretos'], ['inv', 'Invisíveis']]], ['qual', 'Imagem', [['auto', 'Automática'], ['alta', 'Alta'], ['leve', 'Leve']]]];
   const s = show(`<section class="pg"><div>${topo('Ajustes')}${D.map(([k, t, o]) => `<div class="op"><span>${t}</span><span>${o.map((v, i) => `<button data-a="${k}:${i}" aria-pressed="${cfg[k] === v[0]}">${v[1]}</button>`).join('')}</span></div>`).join('')}<p style="margin-top:14px">Rounds e tempo valem a partir da próxima luta.</p></div></section>`);
-  on(s, (a, b) => { if (a === 'v') return volta(); const [k, i] = a.split(':'); cfg[k] = D.find(d => d[0] === k)[2][i][0]; for (const q of b.parentNode.children) q.setAttribute('aria-pressed', q === b); if (k === 'qual') { delete cfg.esc; delete cfg.q0; AQ.quedas = 0; AQ.para = false; } save(); aplica(); });
+  on(s, (a, b) => { if (a === 'v') return volta(); const [k, i] = a.split(':'); cfg[k] = D.find(d => d[0] === k)[2][i][0]; for (const q of b.parentNode.children) q.setAttribute('aria-pressed', q === b); if (k === 'qual') { delete cfg.niv; AQ.quedas = 0; AQ.para = false; AQ.teto = TOPO; } save(); aplica(); });
 }
-// Qualidade automática: baixa a resolução aos poucos, por fim desliga o acabamento, e lembra o resultado neste aparelho.
-const AQ = { base: 0, quedas: 0, para: false };
+// Qualidade automática: desce um degrau quando o aparelho não acompanha e volta a subir quando sobra folga, sem insistir no degrau que já falhou.
+const TOPO = 5, INI = 4, AQ = { quedas: 0, base: 0, teto: TOPO, bom: 0, para: false }; delete cfg.esc; delete cfg.q0;
 function adapta(ms) {
-  M.ft += (ms - M.ft) * .06; if (AQ.para || ++M.slowN < (M.ft > 30 ? 30 : 60)) return; const muda = () => { view.resize(view.w, view.h); M.slowN = 0; M.ft = 17; cfg.esc = view.scale; cfg.q0 = view.q; save(); };
-  if (AQ.quedas === 2 && AQ.base > 31 && AQ.base < 35.5 && M.ft > 31 && M.ft < 35.5) { AQ.para = true; view.setQuality(1); view.scale = 1; return muda(); } // tela travada em 30 quadros pela economia de bateria: baixar a imagem não ajuda
-  if (M.ft > 21 && view.scale > .5) { if (!AQ.quedas) AQ.base = M.ft; AQ.quedas++; view.scale = Math.max(.5, view.scale * (M.ft > 30 ? .76 : .86)); muda(); } else if (M.ft > 24 && view.q > 0) { view.setQuality(0); view.scale = .75; muda(); }
+  M.ft += (Math.min(ms, 60) - M.ft) * .06; /* um engasgo isolado não conta */  if (AQ.para || ++M.slowN < (M.ft > 30 ? 30 : 50)) return;
+  const muda = n => { view.setQuality(n); M.slowN = 0; M.ft = 17; AQ.bom = 0; cfg.niv = n; save(); };
+  if (M.ft > 20.5 && view.nivel > 0) { if (!AQ.quedas) AQ.base = M.ft; const lento = M.ft; AQ.quedas++; AQ.teto = Math.max(0, view.nivel - 1);
+    if (AQ.quedas > 3 && lento > AQ.base * .93) { AQ.para = true; AQ.teto = TOPO; return muda(INI); } // baixar a imagem não adiantou (economia de bateria trava em 30 quadros): melhor bonita
+    return muda(Math.max(0, view.nivel - (lento > 34 ? 2 : 1))); }
+  if (M.ft < 17.6) AQ.bom++; else AQ.bom = 0;
+  if (AQ.bom > 420 && view.nivel < AQ.teto && M.sim.phase !== 'fight') muda(view.nivel + 1); // sobe só entre os rounds, para não engasgar a luta
 }
-function aplica() { A.setSound(cfg.som); A.setMusic(cfg.musica); jogo.classList.toggle('inv', cfg.ctrl === 'inv'); if (view) { const au = cfg.qual === 'auto'; view.setQuality(cfg.qual === 'leve' || au && cfg.q0 === 0 ? 0 : 1); if (au && cfg.esc >= .5 && cfg.esc < 1) { view.scale = cfg.esc; if (view.w) view.resize(view.w, view.h); } if (M && !M.run) view.frame(M.sim, 0, 0, 0); } }
+const nivelQ = () => cfg.qual === 'leve' ? 0 : cfg.qual === 'alta' ? TOPO : cfg.niv >= 0 && cfg.niv <= TOPO ? cfg.niv : INI;
+function aplica() { A.setSound(cfg.som); A.setMusic(cfg.musica); jogo.classList.toggle('inv', cfg.ctrl === 'inv'); if (view) { const n = nivelQ(); if (view.nivel !== n) view.setQuality(n); if (M && !M.run) view.frame(M.sim, 0, 0, 0); } }
 function creditos() { on(show(`<section class="pg"><div>${topo('Créditos')}${CREDITOS}</div></section>`), a => a === 'v' && titulo()); }
 
 function escolha() {
@@ -72,7 +77,7 @@ let token = 0;
 async function lutar(arenaId, ini) {
   fecharLuta(); const my = ++token; full(); const s = show(`<section class="car"><div class="d">Preparando a arena</div><i><b></b></i></section>`), bar = s.querySelector('b'), pr = v => bar.style.transform = `scaleX(${v})`; pr(.12); A.music('');
   try {
-    if (!view) { view = new View(gl, { q: cfg.qual === 'leve' ? 0 : 1 }); gl.addEventListener('webglcontextlost', e => { e.preventDefault(); if (M) pausa(true); }); gl.addEventListener('webglcontextrestored', () => { if (view && view.arena) { const a = view.arena.id; view.arena = null; view.setArena(a); } }); }
+    if (!view) { view = new View(gl, { q: nivelQ() }); gl.addEventListener('webglcontextlost', e => { e.preventDefault(); if (M) pausa(true); }); gl.addEventListener('webglcontextrestored', () => { if (view && view.arena) { const a = view.arena.id; view.arena = null; view.setArena(a); } }); }
     await Promise.all([view.setArena(arenaId).then(() => pr(.45)), view.setFighters(byId[pick[0]], byId[pick[1]])]); pr(.8); if (my !== token) return;
     await new Promise(r => setTimeout(r, 30)); iniciar(arenaId, ini); view.frame(M.sim, 0, 0, 0); if (view.r.compileAsync) await view.r.compileAsync(view.scene, view.cam).catch(() => { }); if (my !== token) return; view.frame(M.sim, 0, .001, .001); pr(1);
   } catch (e) { console.error(e); if (my !== token) return; fecharLuta(); on(show(`<section class="pau" style="background:var(--ink)"><div><h2>Não deu para abrir a luta</h2><p>${view ? 'A conexão falhou ao baixar os lutadores. Verifique a internet e tente de novo.' : 'Este navegador não conseguiu iniciar os gráficos 3D (WebGL). Tente o Chrome ou o Safari atualizados.'}</p><button class="bt r" data-a="t">Tentar de novo</button><button class="bt" data-a="m">Menu</button></div></section>`), a => a === 't' ? lutar(arenaId, ini) : titulo()); return; }

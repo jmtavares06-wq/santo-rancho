@@ -16,3 +16,11 @@ Tocar Poder duas vezes gasta um quarto da Fúria e solta a versão `.e` do golpe
 ## Jogo online
 
 `js/rede.js` liga os dois celulares: caminho direto (WebRTC) quando dá e, se não der, pelo servidor `api/ws.js` na Vercel. Só os botões viajam pela internet; cada celular calcula a mesma luta (`js/sim.js`) e refaz os últimos quadros quando um comando chega atrasado. Ao mudar as regras da luta, aumente `VERSAO` em `js/rede.js`.
+
+## Desempenho e imagem
+- `lutadores/leve.mjs`: rode depois do `build.py` (numa pasta com `npm i meshoptimizer`). Acrescenta a cada `.txt` as versões leves da malha: luta, e mínima para sombra e reflexo. Sem ela o jogo abre, mas sem sombra dos lutadores.
+- `js/view.js`, `NIVEIS`: degraus de qualidade. O modo automático (`adapta` em `js/main.js`) desce quando o aparelho não acompanha e sobe entre os rounds. A resolução é a última coisa a cair, e o acabamento (`js/post.js`) amplia com nitidez.
+
+## Física
+- `js/sim.js`: regras iguais nos dois celulares (gravidade, atrito, quiques, parede, empurrão). Se mudar algo aqui, aumente `VERSAO` em `js/rede.js`.
+- `js/fisica.js`: braços e pernas soltos no ar, no chão e ao apanhar. Só aparência, não altera a luta.

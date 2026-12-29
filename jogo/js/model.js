@@ -9,7 +9,7 @@ export function loadTex(url, srgb = true, repeat = false) {
     cache.set(url, texLoader.loadAsync(url).then(t => {
       t.flipY = false;
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.anisotropy = 4;
+      t.anisotropy = 8;
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
       return t;
     }).catch(e => { cache.delete(url); throw e; }));
@@ -35,7 +35,7 @@ export function loadData(id) {
         const get = (f, srgb) => f ? loadTex('assets/chars/' + f, srgb) : null;
         [s.map, s.nrm, s.glow, s.orm] = await Promise.all([get(m.map, true), get(m.nrm, false), get(m.glow, false), get(m.orm, false)]);
       }));
-      return { meta, geos, maps };
+      return { meta, geos, maps, sombra: corpoSombra(meta, geos) };
     })().catch(e => { dataCache.delete(id); throw e; }));
   }
   return dataCache.get(id);
@@ -45,7 +45,7 @@ export function loadData(id) {
 export function evict(keep) {
   for (const [id, pr] of dataCache) if (!keep.includes(id)) {
     dataCache.delete(id);
-    pr.then(d => { d.geos.forEach(g => g.dispose()); for (const m of Object.values(d.maps)) for (const t of Object.values(m)) if (t) t.dispose(); }).catch(() => { });
+    pr.then(d => { d.geos.forEach(g => g.dispose()); d.sombra.dispose(); for (const m of Object.values(d.maps)) for (const t of Object.values(m)) if (t) t.dispose(); }).catch(() => { });
     for (const u of [...cache.keys()]) if (u.startsWith(`assets/chars/${id}_`)) cache.delete(u);
   }
 }
@@ -63,7 +63,11 @@ function decode(buf, base, p) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, base + p.oj, p.n * 4), 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buf, base + p.ow, p.n * 4), 4, true));
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, base + p.oi, p.i), 1));
+  // três detalhes na mesma lista de índices: completo (de perto), luta e mínimo (reflexo e sombra)
+  const L = [[p.oi, p.i], p.l1, p.l2].filter(Boolean), ix = new Uint16Array(L.reduce((a, l) => a + l[1], 0)); let o = 0;
+  const fx = g.userData.faixas = L.map(([q, n]) => { ix.set(new Uint16Array(buf, base + q, n), o); o += n; return [o - n, n]; });
+  if (!p.l1) { const f = k => [0, Math.floor(p.i * k / 3) * 3]; fx.push(f(.45), [0, 0]); g.userData.raro = f(.28); } // fios: a ordem é sorteada, então basta usar o começo da lista
+  g.setIndex(new THREE.BufferAttribute(ix, 1)); g.setDrawRange(...fx[0]);
   if (p.om) {
     g.morphAttributes.position = p.om.map(o => {
       const m = new Int16Array(buf, base + o, p.n * 3), f = new Float32Array(p.n * 3);
@@ -73,6 +77,15 @@ function decode(buf, base, p) {
     g.morphTargetsRelative = true;
   }
   return g;
+}
+
+// Sombra: um único corpo simplificado por lutador, no lugar de uma dúzia de peças completas.
+const FORA = ['eye', 'lash', 'brow', 'teeth', 'fur0', 'fur1', 'fios', 'barba'];
+function corpoSombra(meta, geos) {
+  let n = 0, t = 0; const L = []; meta.prims.forEach((p, i) => { if (FORA.includes(p.mat)) return; const g = geos[i], f = g.userData.faixas[2]; if (!f || !f[1]) return; const novo = new Map(), id = []; for (let k = 0; k < f[1]; k++) { const v = g.index.array[f[0] + k]; let q = novo.get(v); if (q === undefined) novo.set(v, q = n++); id.push(q); } t += id.length; L.push([g, novo, id]); });
+  const pos = new Float32Array(n * 3), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), ix = new Uint16Array(t); let o = 0;
+  for (const [g, novo, id] of L) { const A = g.attributes; for (const [v, q] of novo) { for (let k = 0; k < 3; k++) pos[q * 3 + k] = A.position.array[v * 3 + k]; for (let k = 0; k < 4; k++) { si[q * 4 + k] = A.skinIndex.array[v * 4 + k]; sw[q * 4 + k] = A.skinWeight.array[v * 4 + k]; } } ix.set(id, o); o += id.length; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.setDrawRange(0, 0); g.userData.t = t; return g;
 }
 
 // Poros: relevo fino que se repete (RG = inclinação, A = profundidade), gerado uma única vez.
@@ -95,10 +108,11 @@ function poreTex() {
 // Cabelo: reflexo alongado que corre pelos fios (dois lobos, um branco e um da cor do cabelo), com fios de tons diferentes.
 const FIO = `float fh( vec2 p ) { return fract( sin( dot( p, vec2( 41.3, 289.1 ) ) ) * 43758.5453 ); }
   float fn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( fh( i ), fh( i + vec2( 1, 0 ) ), f.x ), mix( fh( i + vec2( 0, 1 ) ), fh( i + vec2( 1, 1 ) ), f.x ), f.y ); }`;
+const ZERO = new THREE.Vector3();
 function patch(mat, fx, skin, sss = 1, hair = false, pano = false) {
   mat.onBeforeCompile = s => {
-    s.uniforms.uFx = fx.color; s.uniforms.uFxA = fx.amount; s.uniforms.uSweat = fx.sweat; s.uniforms.uX = fx.x; s.uniforms.uDis = fx.dis; s.uniforms.uBorda = fx.borda; s.uniforms.uSome = fx.some;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    s.uniforms.uFx = fx.color; s.uniforms.uFxA = fx.amount; s.uniforms.uSweat = fx.sweat; s.uniforms.uX = fx.x; s.uniforms.uDis = fx.dis; s.uniforms.uBorda = fx.borda; s.uniforms.uSome = fx.some; if (hair) { s.uniforms.uBal = { value: mat.userData.solto ? fx.bal.value : ZERO }; s.uniforms.uTopo = fx.topo; }
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;' + (hair ? ' { float bq = clamp( ( uTopo - position.y ) / .34, 0., 1. ); transformed += uBal * bq * bq; }' : '')).replace('varying vec3 vRest;', 'varying vec3 vRest;' + (hair ? ' uniform vec3 uBal; uniform float uTopo;' : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec3 uFx, uBorda; uniform float uFxA, uX, uDis, uSome; varying vec3 vRest; uniform float uSweat;
       float dh( vec3 p ) { return fract( sin( dot( p, vec3( 41.3, 289.1, 97.7 ) ) ) * 43758.5453 ); }
@@ -155,8 +169,8 @@ function patch(mat, fx, skin, sss = 1, hair = false, pano = false) {
 }
 
 export async function createModel(id, glowColor) {
-  const { meta, geos, maps } = await loadData(id);
-  const fx = { color: { value: new THREE.Color(glowColor) }, amount: { value: 0 }, sweat: { value: .15 }, x: { value: 0 }, dis: { value: 0 }, some: { value: 0 }, borda: { value: new THREE.Color(glowColor) } };
+  const { meta, geos, maps, sombra } = await loadData(id);
+  const fx = { color: { value: new THREE.Color(glowColor) }, amount: { value: 0 }, sweat: { value: .15 }, x: { value: 0 }, dis: { value: 0 }, some: { value: 0 }, borda: { value: new THREE.Color(glowColor) }, bal: { value: new THREE.Vector3() }, topo: { value: meta.tips.head[1] - .06 } };
   const mats = {};
   for (const [k, m] of Object.entries(meta.mats)) {
     const t = maps[k];
@@ -170,12 +184,13 @@ export async function createModel(id, glowColor) {
     if (m.blend) { mat.transparent = true; mat.depthWrite = false; mat.polygonOffset = true; mat.polygonOffsetFactor = -2; }
     if (m.col) mat.color.setRGB(...m.col);
     if (t.glow) { mat.emissiveMap = t.glow; mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = m.bg || 0; }
+    if (k === 'shoes') mat.color.setRGB(.34, .31, .30); // couro escuro
     if (m.metal) mat.envMapIntensity = 1.7;
     if (t.orm) { mat.roughnessMap = mat.metalnessMap = t.orm; mat.envMapIntensity = 1.5; if (m.gl) { mat.emissiveMap = t.orm; mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = .38; } } // R = gravuras que acendem, G = aspereza, B = metal
     if (m.em2) { mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = m.em2 * .5; }
     if (m.vidro) { mat.transparent = true; mat.opacity = .86; mat.envMapIntensity = 2.2; }
     if (k === 'cape' || k === 'horn') mat.side = THREE.FrontSide;
-    if (m.gl) mat.userData.gl = 1;
+    if (m.gl) mat.userData.gl = 1; if (k === 'hair' || k === 'fios') mat.userData.solto = 1;
     mats[k] = patch(mat, fx, k === 'skin', m.sss ?? 1, (k === 'hair' || k === 'fios' || k === 'barba') && 1 + (m.fio ?? 1), k === 'cloth' || k === 'shell' || k === 'tab' || k === 'capuz');
   }
   const root = new THREE.Group(), bones = [], byName = {};
@@ -190,18 +205,20 @@ export async function createModel(id, glowColor) {
   meta.prims.forEach((p, i) => {
     const mesh = new THREE.SkinnedMesh(geos[i], mats[p.mat]);
     mesh.bind(skeleton, ident); mesh.frustumCulled = false;
-    mesh.castShadow = !['eye', 'lash', 'brow', 'teeth', 'fur0', 'fur1', 'fios', 'barba'].includes(p.mat); mesh.receiveShadow = true;
+    mesh.castShadow = false; mesh.receiveShadow = true;
     mesh.userData.fio = p.mat === 'fios' || p.mat === 'barba';
     if (p.om) morphs.push(mesh);
     root.add(mesh); mesh.layers.enable(1); malhas.push(mesh);
   });
+  const vulto = new THREE.SkinnedMesh(sombra, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); vulto.bind(skeleton, ident); vulto.frustumCulled = false; vulto.castShadow = true; vulto.layers.enable(1); root.add(vulto); // só existe para o mapa de sombra
+  vulto.onBeforeShadow = () => sombra.setDrawRange(0, sombra.userData.t); vulto.onAfterShadow = () => sombra.setDrawRange(0, 0);
   const bg = meta.mats.skin.bg || .5; // as marcas de poder ficam sempre acesas de leve
   mats.skin.emissiveIntensity = bg;
   return {
-    id, malhas, root, bones, byName, mats, fx, meta, skeleton,
+    id, malhas, vulto, root, bones, byName, mats, fx, meta, skeleton,
     // 0 piscar, 1 grito, 2 dor, 3 raiva
     face(i, v) { for (const m of morphs) m.morphTargetInfluences[i] = v; },
     glow(v) { mats.skin.emissiveIntensity = Math.max(bg, v); for (const [k, m] of Object.entries(meta.mats)) if (k !== 'skin' && k !== 'eye') { if (m.em2) mats[k].emissiveIntensity = m.em2 * (.5 + v * 1.6); else if (m.gl) mats[k].emissiveIntensity = .38 + v * 1.6; else if (m.glow) mats[k].emissiveIntensity = Math.max(m.bg || 0, v * .8); } if (mats.eye.emissiveMap) mats.eye.emissiveIntensity = meta.mats.eye.em * (1 + v * .8); },
-    dispose() { skeleton.dispose(); for (const m of Object.values(mats)) m.dispose(); root.removeFromParent(); },
+    dispose() { skeleton.dispose(); vulto.material.dispose(); for (const m of Object.values(mats)) m.dispose(); root.removeFromParent(); },
   };
 }

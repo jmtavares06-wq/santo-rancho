@@ -55,7 +55,7 @@ class Particles {
       const q = L[i]; q.t += dt; if (q.t >= q.life) continue; L[n] = q; const k = q.t / q.life, dr = Math.exp(-q.drag * dt);
       q.vy -= q.g * dt; q.vx *= dr; q.vy *= dr; q.vz *= dr; if (q.orb) { const o = q.orb; o.a += o.w * dt; o.r += (o.vr || 0) * dt; q.y += q.vy * dt; const hh = o.cone ? .35 + q.y * o.cone : 1; q.x = o.o.x + Math.cos(o.a) * o.r * hh; q.z = o.o.z + Math.sin(o.a) * o.r * hh * .8; }
       else { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; }
-      if (q.floor && q.y < .02) { q.y = .02; q.vy *= -.3; q.vx *= .5; q.vz *= .5; }
+      if (q.floor && q.y < .02) { q.y = .02; q.vy = q.vy < -.5 ? -q.vy * (.30 + (q.r % .16)) : 0; q.vx *= .62; q.vz *= .62; q.vr *= .55; }
       const f = q.fi ? Math.min(1, k / q.fi) : 1, a = q.a * f * (q.er ? Math.min(1, (1 - k) * 3) : (1 - k) ** (q.fade || 1)), i3 = n * 3, i4 = n * 4, c1 = q.c1 || q.c;
       p[i3] = q.x; p[i3 + 1] = q.y; p[i3 + 2] = q.z; c[i4] = q.c[0] + (c1[0] - q.c[0]) * k; c[i4 + 1] = q.c[1] + (c1[1] - q.c[1]) * k; c[i4 + 2] = q.c[2] + (c1[2] - q.c[2]) * k; c[i4 + 3] = a;
       d[i4] = q.s1 === null ? q.s : q.s + (q.s1 - q.s) * Math.sqrt(k); d[i4 + 1] = q.r + q.vr * q.t; d[i4 + 2] = q.sp; d[i4 + 3] = q.er ? .02 + k * q.er : 0; n++;

@@ -1,7 +1,9 @@
 // Regras da luta. Sem gráficos nem som: recebe comandos, avança 1/60 s e emite eventos para a apresentação.
 import { byId, DANO, FORTE } from './data.js';
-export const WALL = 4.0, DT = 1 / 60, G = 20, GV = 15.5, ROUND_TIME = 60, FURIA_ESCAPE = 50;
+export const WALL = 4.0, DT = 1 / 60, G = 20, GQ = 25, GV = 14.6, GVQ = 18.5, ROUND_TIME = 60, FURIA_ESCAPE = 50;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+// Atrito de verdade: freia uma parte proporcional à velocidade e uma parte constante, até parar por completo (sem deslizar para sempre).
+const atrito = (v, k, c) => { v *= k; return v > c ? v - c : v < -c ? v + c : 0; };
 const FREE = new Set(['idle', 'crouch', 'block']);
 export const emptyInput = () => ({ x: 0, y: 0, P: false, K: false, S: false, B: false, X: false, G: false });
 // Comando em 10 bits: é o que viaja pela internet e também o que a luta usa sempre, para os dois aparelhos calcularem igual.
@@ -110,37 +112,39 @@ export class Sim {
         if (want !== f.st) this.set(f, want);
         f.low = i.y < -.5;
         if (f.st === 'idle') {
-          const w = i.x, t = w * (w * f.dir > 0 ? 2.9 : 2.3) * spd; f.vx += (t - f.vx) * .42; f.moving = w * f.dir;
-          if (i.y > .55 && fr) { this.set(f, 'jump', { vy: 7.3, vx: i.x * 3.5 * spd, y: .001, moving: 0 }); this.emit('jump', { i: f.i }); }
+          const w = i.x, t = w * (w * f.dir > 0 ? 2.9 : 2.3) * spd; f.vx += (t - f.vx) * (w && t * f.vx >= 0 ? .30 : .38); if (!w && Math.abs(f.vx) < .06) f.vx = 0; f.moving = w * f.dir;
+          if (i.y > .55 && fr) { this.set(f, 'jump', { vy: 7.6, vx: i.x * 3.1 * spd + f.vx * .22, y: .001, moving: 0 }); this.emit('jump', { i: f.i }); }
         } else { f.vx *= .6; f.moving = 0; }
         break;
       }
-      case 'dash': f.vx *= .89; if (f.t > 5 && fr && this.tryAttack(f, i)) break; if (f.t > 8 && i.B && fr) { this.set(f, 'block'); break; } if (f.t > 16) this.set(f, 'idle'); break;
+      case 'dash': f.vx = atrito(f.vx, .905, .06); if (f.t > 5 && fr && this.tryAttack(f, i)) break; if (f.t > 8 && i.B && fr) { this.set(f, 'block'); break; } if (f.t > 16) this.set(f, 'idle'); break;
       case 'jump': if (fr && f.t > 4 && f.buf && !f.airUsed) { const k = f.buf; if (k === 'P' || k === 'K') { f.airUsed = 1; this.start(f, c.M['a' + k]); f.air = 1; } } break;
       case 'atk': this.attack(f, i); break;
-      case 'hit': f.vx *= .86; if (f.t >= f.stunMax) { this.set(f, 'idle'); f.o.combo = 0; } break;
-      case 'bhit': f.vx *= .84; if (f.t >= f.stunMax) this.set(f, i.B ? 'block' : 'idle'); break;
-      case 'stun': f.vx *= .8; if (f.t >= f.stunMax) { this.set(f, 'idle'); f.guard = 60; f.o.combo = 0; } break;
+      case 'hit': f.vx = atrito(f.vx, .895, .085); if (f.t >= f.stunMax) { this.set(f, 'idle'); f.o.combo = 0; } break;
+      case 'bhit': f.vx = atrito(f.vx, .875, .09); if (f.t >= f.stunMax) this.set(f, i.B ? 'block' : 'idle'); break;
+      case 'stun': f.vx = atrito(f.vx, .85, .07); if (f.t >= f.stunMax) { this.set(f, 'idle'); f.guard = 60; f.o.combo = 0; } break;
       case 'frozen': f.vx = 0; if (f.t >= f.stunMax) { this.emit('thaw', { i: f.i }); this.set(f, 'idle', { inv: 12 }); f.o.combo = 0; } break;
       case 'throw': this.arremessa(f); break; case 'held': f.vx = 0; break;
-      case 'fly': break;
-      case 'down': f.vx *= .82; f.inv = 2; if ((f.hp > 0 || this.phase === 'finish') && f.t > (f.hp > 0 ? 30 : 40)) { this.set(f, 'getup'); f.o.combo = 0; } break;
+      case 'fly': f.vx *= .994; break;
+      case 'down': f.vx = atrito(f.vx, .90, .10); f.inv = 2; if ((f.hp > 0 || this.phase === 'finish') && f.t > (f.hp > 0 ? 30 : 40)) { this.set(f, 'getup'); f.o.combo = 0; } break;
       case 'getup': f.vx = 0; f.inv = 14; if (f.t > 34) this.set(f, 'idle', { inv: 14 }); break;
-      case 'kneel': f.vx *= .85; break;
+      case 'kneel': f.vx = atrito(f.vx, .87, .06); break;
       default: f.vx *= .8;
     }
     // física
     if (f.st === 'held') { /* preso no agarrão: quem agarra controla a posição */ } else if (f.y > 0 || f.vy > 0) {
-      f.vy -= (f.st === 'fly' ? GV : G) * DT; f.y += f.vy * DT;
+      f.vy -= (f.st === 'fly' ? (f.vy > 0 ? GV : GVQ) : f.vy > 0 ? G : GQ) * DT; f.y += f.vy * DT; // cai mais rápido do que sobe: sensação de peso
       if (f.y <= 0) {
         f.y = 0;
-        if (f.st === 'fly') { const b = f.vy; if (b < -4.2 && !f.bounced) { f.bounced = 1; f.vy = Math.min(2.2, -b * .28); f.y = .001; f.vx *= .55; this.emit('land', { x: f.x, hard: 1, i: f.i }); } else { f.vy = 0; this.set(f, 'down'); f.bounced = 0; f.juggle = 0; this.emit('land', { x: f.x, hard: 1, i: f.i }); } }
-        else { f.vy = 0; if (f.st === 'jump' || (f.st === 'atk' && f.air)) { this.set(f, 'idle'); f.vx = 0; this.emit('land', { x: f.x, i: f.i }); } f.air = 0; f.airUsed = 0; }
+        if (f.st === 'fly') { // quica conforme a força da queda: até duas vezes, perdendo energia em cada uma
+          const b = -f.vy, n = f.bounced; this.emit('land', { x: f.x, hard: n < 2 ? 1 : 0, i: f.i, v: b });
+          if (n < 2 && b > (n ? 1.9 : 3.6)) { f.bounced = n + 1; f.vy = Math.min(n ? 1.2 : 2.7, b * (n ? .30 : .34)); f.y = .001; f.vx *= n ? .7 : .62; } else { f.vy = 0; this.set(f, 'down'); f.bounced = 0; f.juggle = 0; } }
+        else { if (f.st === 'jump' || (f.st === 'atk' && f.air)) { const v = f.vx; this.set(f, 'idle'); f.vx = v * .32; this.emit('land', { x: f.x, i: f.i }); } f.vy = 0; f.air = 0; f.airUsed = 0; }
       }
     } else f.airUsed = 0;
     const mult = f.st === 'atk' && !f.air && f.slowT > 0 ? .7 : 1;
     f.x += f.vx * DT * mult;
-    if (f.st === 'fly' && Math.abs(f.x) >= WALL && Math.abs(f.vx) > 3) { this.emit('wall', { x: f.x, y: f.y + 1, i: f.i }); f.vx *= -.35; }
+    if (f.st === 'fly' && Math.abs(f.x) >= WALL && Math.abs(f.vx) > 2.6 && f.vx * f.x > 0) { const v = Math.abs(f.vx); this.emit('wall', { x: f.x, y: f.y + 1, i: f.i, v }); f.vx *= -.32; if (v > 4.2 && f.y > .25) { f.vy = Math.max(f.vy * .5, 1.5); if (this.stop < 3) this.stop = 3; } } // bate na parede, perde força e escorrega
     f.x = clamp(f.x, -WALL, WALL);
   }
   cost(k) { return k === 'X' ? 0 : 30; }
@@ -256,7 +260,7 @@ export class Sim {
       o.juggle++; const jl = Math.max(.35, 1 - o.juggle * .16);
       this.set(o, 'fly', { vy: (h.launch || (air ? 3.4 : 2.9)) * (air ? jl : 1), vx: dir * (h.kb || 2) * (air ? .7 : .8), y: Math.max(o.y, .01) }); o.air = 0; o.bounced = 0; if (o.juggle > 5 && !h.super) o.inv = 60;
     } else this.set(o, 'hit', { stunMax: (h.stunx || h.stun) + (counterHit ? 6 : 0), react: o.low || o.wasLow ? 'hitC' : 'hit' + h.hit, vx: dir * h.kb, moving: 0 });
-    if (Math.abs(o.x) > WALL - .15 && h.melee && !f.air) f.vx = -dir * Math.min(5, h.kb);
+    if (h.melee && !f.air) { if (Math.abs(o.x) > WALL - .15) f.vx = -dir * Math.min(5, h.kb); else if (p > 0 && !h.super && !h.hitsAt) f.vx -= dir * .5 * p; } /* ação e reação */
     return true;
   }
   damage(o, f, d, chip) { if (chip && o.hp - d < 1) d = Math.max(0, o.hp - 1); o.hp = Math.max(0, o.hp - d); }
@@ -277,7 +281,7 @@ export class Sim {
   }
   push() {
     const [a, b] = this.f; if (Math.abs(a.y - b.y) > 1.15 || a.st === 'throw' || b.st === 'throw' || ['down', 'fly', 'ko', 'kneel'].includes(a.st) || ['down', 'fly', 'ko', 'kneel'].includes(b.st) || (a.m && a.m.ghost && a.st === 'atk') || (b.m && b.m.ghost && b.st === 'atk')) return;
-    const d = b.x - a.x, min = .66, ad = Math.abs(d); if (ad < min) { const s = d === 0 ? (a.dir || 1) : Math.sign(d), p = (min - ad) / 2; a.x = clamp(a.x - s * p, -WALL, WALL); b.x = clamp(b.x + s * p, -WALL, WALL); const r = min - Math.abs(b.x - a.x); if (r > .001) { if (Math.abs(a.x) >= WALL) b.x += s * r; else a.x -= s * r; } }
+    const d = b.x - a.x, min = .66, ad = Math.abs(d); if (ad < min) { const s = d === 0 ? (a.dir || 1) : Math.sign(d), ar = a.y > 0 || b.y > 0, p = (min - ad) / 2 * (ar ? .45 : 1); const vr = (a.vx - b.vx) * s; if (vr > 0 && !ar) { const m = (a.vx + b.vx) / 2; a.vx += (m - a.vx) * .5; b.vx += (m - b.vx) * .5; } /* corpos trocam impulso */ a.x = clamp(a.x - s * p, -WALL, WALL); b.x = clamp(b.x + s * p, -WALL, WALL); const r = min - Math.abs(b.x - a.x); if (r > .001 && !ar) { if (Math.abs(a.x) >= WALL) b.x += s * r; else a.x -= s * r; } }
   }
   spawn(f, s) {
     const o = f.o, e = { kb: 3, w: .5, ...s, id: ++this.eid, k: s.spawn, own: f.i, t: 0, dir: f.dir, elem: f.c.elem, special: 1, super: f.m.super || 0, stun: s.stun || 28, bstun: 18, gd: f.m.super ? 10 : 18, hit: 'M', hits: 0, x: f.x, y: s.y || 0, nh: 0 };

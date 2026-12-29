@@ -1,5 +1,5 @@
 import struct,json,gzip,numpy as np,os
-A='ara3d-data/package/assets/'
+A=os.path.join(os.environ.get('ARA3D','ara3d-data/package/assets'),'')
 def load(f):
   b=gzip.decompress(open(A+f,'rb').read()); n=struct.unpack('<I',b[4:8])[0]
   j=json.loads(b[8:8+n].decode()); o=8+n; a={}

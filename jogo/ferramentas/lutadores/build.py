@@ -1,6 +1,6 @@
 import sys,io
 from mh import *
-from chars import CH
+from novo import CH
 from PIL import Image,ImageFilter
 OUT=sys.argv[1]; os.makedirs(OUT,exist_ok=True); T=A+'textures/'
 CAT=json.load(open(A+'catalog.json'))
@@ -71,6 +71,12 @@ def build(c):
       for ids in(k0[k0<NB],k0[k0>=NB]):
         if len(ids)<4: continue
         q=P[ids]; d2=((q[:,None,:2]-q[None,:,:2])**2).sum(-1); w=np.exp(-d2/(2*.24**2)); zz=(w*q[None,:,2]).sum(1)/w.sum(1); f=np.exp(-((q[:,0]-tp[0])**2+(q[:,1]-tp[1])**2)/(2*.30**2)); P[ids,2]=q[:,2]*(1-f)+zz*f
+  if c.get('musc',1): # relevo muscular: realça na malha o que separa um músculo do outro
+    e_=np.concatenate([FV[:,[0,1]],FV[:,[1,2]],FV[:,[2,3]],FV[:,[3,0]]]); e_=e_[(e_<NB).all(1)]; e_=np.concatenate([e_,e_[:,::-1]]); n_=np.zeros(nv); np.add.at(n_,e_[:,0],1); PS=P.copy(); g_=[]
+    for k in range(9):
+      z=np.zeros_like(PS); np.add.at(z,e_[:,0],PS[e_[:,1]]); PS=np.where((n_>0)[:,None],z/np.maximum(n_,1)[:,None],PS)
+      if k in(2,8): g_.append(PS.copy())
+    N_=normals(P,FV); foraW=W[:,[i for n,i in BI.items() if n.startswith(('finger','wrist','foot','toe','head','neck'))]].sum(1); am=(1.15 if c['male']>.5 else .30)*c.get('musc',1); d_=((P-g_[1])*N_).sum(1)*.55+((P-g_[0])*N_).sum(1)*.9; P=P+N_*(np.clip(d_*am,-.13,.10)*np.clip(1-foraW*1.4,0,1)*(np.arange(nv)<NB))[:,None]
   J={n:joint(P,n) for n,_ in BONES}; race=max(c['race'],key=c['race'].get)
   def ex(d):
     D=np.zeros_like(P)
@@ -176,7 +182,7 @@ def build(c):
       return k
     if part:
       mm,aa=load(fn); V_=fit(P,mm,aa); F_=aa['faceVerts'].reshape(-1,4).astype(int); k_=keep(V_,F_); vy=V_[np.unique(F_[k_])]; top=np.percentile(vy[:,1],98)-.22
-    dl=(lambda p:(p[:,1]<top)&(p[:,1]>anky+.35)) if part else ((lambda p:p[:,1]>hipy+(kneey-hipy)*o['cuty']+.4) if 'cuty' in o else None)
+    cor_=kneey-o['corta']*(kneey-anky) if 'corta' in o else None; dl=(lambda p:(p[:,1]<top)&(p[:,1]>(anky+.35 if cor_ is None else cor_+.12))) if part else ((lambda p:p[:,1]>hipy+(kneey-hipy)*o['cuty']+.4) if 'cuty' in o else None)
     V,F,FU2,uv=proxy(fn,'cloth',keep,delf=dl,push=o.get('push',.02))
     # tint by region
     N=1024; uvf=uv.copy(); uvf[:,1]=1-uvf[:,1]; pos=np.zeros((len(uv),3)); pos[FU2.ravel()]=V[F.ravel()]
@@ -201,6 +207,8 @@ def build(c):
     elif 'cuty' in o:
       cy=hipy+(kneey-hipy)*o['cuty']; al=ss(cy-.03,cy+.03,pm[...,1]); al=np.where(hit,al,1); a=np.where((np.abs(pm[...,1]-cy-.16)<.14)[...,None],np.array(o['trim'])/255,a); a=np.dstack([np.clip(a,0,1),al])
       Image.fromarray((a*255).astype(np.uint8)).save(OUT+'/'+C+'_cloth.webp',quality=86,method=6,exact=True); mats['cloth']=dict(map=C+'_cloth.webp',rough=.85,ds=1,cut=.5)
+    elif 'corta' in o:
+      al=np.where(hit,ss(cor_-.02,cor_+.02,pm[...,1]),1); a=a*(.5+.5*ss(0,.5,pm[...,1]-cor_))[...,None]; Image.fromarray((np.dstack([np.clip(a,0,1),al])*255).astype(np.uint8)).save(OUT+'/'+C+'_cloth.webp',quality=86,method=6,exact=True); mats['cloth']=dict(map=C+'_cloth.webp',rough=.88,ds=1,cut=.5)
     else:
       save(a,C+'_cloth.webp'); mats['cloth']=dict(map=C+'_cloth.webp',rough=.88,ds=1)
     if gl_ is not None: save(Image.fromarray((np.clip(gl_,0,1)*255).astype(np.uint8)).resize((512,512)),C+'_clothg.webp',80); mats['cloth']['glow']=C+'_clothg.webp'
@@ -228,10 +236,11 @@ def build(c):
       yy_,xx_=np.indices((512,512))/511.; rr=np.minimum(np.hypot(xx_-.7075,yy_-.295),np.hypot(xx_-.295,yy_-.7025))/ef.get('r',.075); ei[...,:3]=np.clip(q*(np.exp(-rr**2*1.1)*1.5+.10*np.exp(-(rr/3.2)**2))[...,None]+.004,0,1)
   Image.fromarray((ei*255).astype(np.uint8)).save(OUT+f'/{C}_eye.webp',quality=90,exact=True); mats['eye']=dict(map=C+'_eye.webp',rough=.06 if ef else .12,cut=.5)
   if ef and ef['k']=='glow': mats['eye']['em']=ef.get('i',1.6)
-  if 'hood' not in c: proxy(f"proxies/teeth_teeth_{c.get('teeth','base')}.pack",'teeth',tight=True);
+  if 'hood' not in c and not any(t=='mascara' for t,_ in c.get('arm',[])): proxy(f"proxies/teeth_teeth_{c.get('teeth','base')}.pack",'teeth',tight=True);
   if 'hood' not in c: mats['teeth']=dict(map='teeth.webp',rough=.35,col=c.get('teethcol'))
   # --- body + shells
   fmask_del=np.zeros(nv,bool)
+  ns_=dict(globals(),**locals()); exec(open('armadura.py').read(),ns_); fmask_del=ns_['fmask_del']; PC,AR,legP=ns_['PC'],ns_['AR'],ns_['legP']
   for kind,S_,sv,th in shells:
     if kind=='hood':
       mo=P[BM['joints']['oris05____head']].mean(0); sv=np.where((np.abs(P[:,0])<.62)&(np.abs(P[:,1]-mo[1])<.55)&(P[:,2]<mo[2]-.12)&(P[:,2]>mo[2]-1.7)&(NN[:,1]*0<1)&(np.abs(P[:,0])+(mo[2]-P[:,2])*.35<.62),-9,sv)
@@ -371,7 +380,7 @@ def build(c):
     M=512; gy,gx=np.indices((M,M))/M; g=np.dstack([gx*6,gy*9,gx*0]); f1_=fbm(g*2); th_=noise(np.dstack([gx*250,gy*30,gx*0])); A_=np.array(cp['c'])/255; B_=np.array(cp['c2'])/255
     im=np.where((gx<.5)[...,None],A_,B_)*(.72+.5*f1_[...,None])*(.88+.24*th_[...,None]); ed=1-gy*0; em=((gx%.5)<.012)|((gx%.5)>.488); im=np.where((em|(gy>.985))[...,None],np.array(cp.get('hem',cp['c2']))/255*.8,im); al=1-ss(.0,.05,gy-(.93+.12*(fbm(np.dstack([gx%.5*30,gy*3,gx*0]))-.35)));
     Image.fromarray((np.dstack([np.clip(im,0,1),al])*255).astype(np.uint8)).save(OUT+f'/{C}_cape.webp',quality=86,exact=True,method=6); mats['cape']=dict(map=C+'_cape.webp',rough=.78,cut=.5)
-  exec(open('gear.py').read(),dict(globals(),**locals()))
+  ns_.update(locals()); exec(open('gear.py').read()+open('armadura2.py').read()+open('fios.py').read(),ns_)
   # --- skin texture
   nb=np.concatenate([FV[:,[0,1]],FV[:,[1,2]],FV[:,[2,3]],FV[:,[3,0]]]); nb=np.concatenate([nb,nb[:,::-1]]); 
   def lap(q): z=np.zeros((nv,)+q.shape[1:]); n=np.zeros(nv); np.add.at(z,nb[:,0],q[nb[:,1]]); np.add.at(n,nb[:,0],1); return z/np.maximum(n,1).reshape((-1,)+(1,)*(q.ndim-1))
@@ -390,6 +399,11 @@ def build(c):
   shade=np.where(tors_,np.clip(1-np.clip(blur(cmap_,3)*c.get('def',2.2),-.10,.42),0,1.15),1).astype(np.float32); shade=blur(shade,2)
   sh2=np.asarray(Image.fromarray(shade.astype(np.float32)).resize((2048,2048),Image.BICUBIC))[...,None]; sk=np.clip(sk*sh2**np.array([.8,1.05,1.1]),0,1)
   l=lum(sk); hi=l-blur(l,5)
+  # veias, fibras e manchas naturais da pele
+  Bg=lambda a:np.asarray(Image.fromarray(a.astype(np.float32)).resize((2048,2048),Image.BICUBIC)); wv0=np.stack([fbm(pm*1.4),fbm(pm*1.4+9),fbm(pm*1.4+21)],-1)-.47; rdg=lambda q,w:ss(w,w*.3,np.abs(fbm(q,3)-.47)); corpo_=(pm[...,1]<J['neck01'][1]+.2)&hit
+  mus=c['muscle']*(1 if c['male']>.5 else .22); braco_=ss(.35,.8,amap)*(gmap<.4); perna_=(pm[...,1]<waist-1.5)*1.; veia=rdg(pm*[.75,.42,.75]+wv0*1.6,.020)*ss(.42,.52,fbm(pm*.7+5))*np.clip(braco_*(.45+.55*ss(.0,.5,fmap))+perna_*.25+.25*(amap>.1),0,1)*corpo_; veia=Bg(blur(veia.astype(np.float32),1))*mus
+  fib=(noise(np.dstack([pm[...,0]*1.5+pm[...,1]*1.2,pm[...,1]*15-np.abs(pm[...,0])*8,pm[...,2]*2]))-.5)*corpo_*(amap<.95)*(gmap<.05); hi=hi+veia*.085+Bg(fib)*.020*mus; sk=sk*(1-veia[...,None]*np.array([.17,.10,.06]))
+  man=Bg(fbm(pm*1.9+33)-.47); fina=Bg(fbm(pm*9+13)-.47); junta=np.clip(ss(.30,.95,tmap)*.8+ss(.10,.0,np.abs(fmap-.02))*(amap>.5)*.8+ss(.55,.1,np.abs(pm[...,1]-kneey))*(amap<.1),0,1); jt=Bg(blur(junta.astype(np.float32),3)); sk=sk*(1+man[...,None]*np.array([.10,.24,.26])+fina[...,None]*np.array([.10,.17,.18])-jt[...,None]*np.array([.03,.13,.13])); sk=np.clip(sk,0,1)
   eye=(joint(P,'eye.L')+joint(P,'eye.R'))/2; chin=P[(np.abs(P[:,0])<.1)&body&(P[:,2]>eye[2]-.6)&(P[:,1]>J['neck02'][1])]
   mouth=P[BM['joints']['oris05____head']].mean(0); u=(eye[1]-mouth[1]); H=(pm-eye)/u; hd=pm[...,1]>J['neck01'][1]-.2
   big=lambda a:np.asarray(Image.fromarray(a.astype(np.float32)).resize((2048,2048),Image.BICUBIC))
@@ -478,7 +492,7 @@ def build(c):
   ink=.62 if lum(sk).mean()>.35 else .5
   a=ss(.28,.62,big(m*(~hd) if fp else m))[...,None]*(0 if st=='veia' else ink); sk=sk*(1-a)+np.array([.05,.045,.06])*a
   save(sk,C+'_skin.webp',84); save(Image.fromarray((np.clip(m,0,1)*255).astype(np.uint8)).resize((512,512)),C+'_glow.webp',80)
-  hs=np.asarray(Image.fromarray(hi.astype(np.float32)).resize((1024,1024),Image.LANCZOS)); save(nmap(hs,5.5),C+'_skinn.webp',80)
+  hs=np.asarray(Image.fromarray(hi.astype(np.float32)).resize((1536,1536),Image.LANCZOS)); save(nmap(hs,7.5),C+'_skinn.webp',82)
   mats['skin']=dict(map=C+'_skin.webp',nrm=C+'_skinn.webp',glow=C+'_glow.webp',rough=c.get('rough',.5),bg=c.get('baseglow',0),sss=0 if fx in('rot','demon') else 1)
   # --- shell texture
   if shells:
@@ -526,7 +540,7 @@ def build(c):
     o=buf.tell(); buf.write(a.tobytes()); return o
   if XB:
     for q in prims:
-      if q['w'].shape[1]==len(BONES): q['w']=np.pad(q['w'],((0,0),(0,len(XB))))
+      q['w']=np.pad(q['w'],((0,0),(0,len(BONES)+len(XB)-q['w'].shape[1])))
   mg={}
   for q in prims: mg.setdefault((q['mat'],'m' in q),[]).append(q)
   tv=ti=0

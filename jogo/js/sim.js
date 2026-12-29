@@ -1,5 +1,5 @@
 // Regras da luta. Sem gráficos nem som: recebe comandos, avança 1/60 s e emite eventos para a apresentação.
-import { byId, DANO } from './data.js';
+import { byId, DANO, FORTE } from './data.js';
 export const WALL = 4.0, DT = 1 / 60, G = 20, GV = 15.5, ROUND_TIME = 60, FURIA_ESCAPE = 50;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const FREE = new Set(['idle', 'crouch', 'block']);
@@ -159,7 +159,10 @@ export class Sim {
   }
   start(f, m, sp) { this.set(f, 'atk'); f.m = m; f.sp = sp || null; f.buf = f.buf2; f.bufT = f.buf ? 20 : 0; f.buf2 = null; if (m.special || m.grab) f.buf = null; f.hitDone = 0; f.hitConn = 0; f.moving = 0; f.combo = f.combo || 0; if (!m.air) f.vx *= .3; f.fired = 0; this.emit('swing', { i: f.i, heavy: m.heavy || 0, special: m.special || 0 }); }
   attack(f, i) {
-    const m = f.m, o = f.o, t = f.t;
+    let m = f.m; const o = f.o, t = f.t;
+    if (f.buf === 'S' && m.special && !m.super && !m.forte && f.sp && f.sp.e && t <= 15 && !f.fired && t < (m.act ? m.act[0] : 99) && !(m.blink && t >= m.blink) && this.phase === 'fight') { // segundo toque: fortalece o poder
+      f.buf = null; if (f.fury >= FORTE) { f.fury -= FORTE; m = f.m = f.sp.e; this.emit('forte', { i: f.i, name: f.sp.name }); } else this.emit('deny', { i: f.i });
+    }
     if (!f.air) {
       if (m.step && t >= m.step[0] && t <= m.step[1]) {
         const gap = Math.abs(o.x - f.x), v = m.step[2]; f.vx = (m.special || gap > .72) && !(gap < .8 && !m.ghost) ? f.dir * v : 0;
@@ -282,7 +285,7 @@ export class Sim {
     else if (s.spawn === 'zone') { let x = f.x + f.dir * s.dx; if (s.track) { const d = (o.x - f.x) * f.dir; x = f.x + f.dir * clamp(d, .6, 3.6); } e.x = clamp(x, -WALL - .4, WALL + .4); }
     else if (s.spawn === 'strike') { e.k = 'zone'; e.x = clamp(o.x + o.vx * .1, -WALL, WALL); e.h = 3; e.kb = .4; }
     else if (s.spawn === 'buff') {
-      if (s.q === 'fogo') f.bFogo = s.n; else if (s.q === 'raio') f.bRaio = s.n; else if (s.q === 'pedra') { f.bPedra = 3; f.bPedraT = s.n; } else if (s.q === 'sumir') f.bSumir = s.n; else if (s.q === 'energia') { f.en = Math.min(100, f.en + 85); f.guard = 100; f.fury = Math.min(100, f.fury + 25); } else if (s.q === 'pacto') { f.hp = Math.max(1, f.hp - 8); f.fury = Math.min(100, f.fury + 50); }
+      if (s.q === 'fogo') f.bFogo = s.n; else if (s.q === 'raio') f.bRaio = s.n; else if (s.q === 'pedra') { f.bPedra = 3; f.bPedraT = s.n; } else if (s.q === 'sumir') f.bSumir = s.n; else if (s.q === 'energia') { f.en = Math.min(100, f.en + 85); f.guard = 100; f.fury = Math.min(100, f.fury + 25); if (s.forte) f.hp = Math.min(f.max, f.hp + 6); } else if (s.q === 'pacto') { f.hp = Math.max(1, f.hp - (s.forte ? 2 : 8)); if (s.forte) f.fury = Math.min(100, f.fury + 15); f.fury = Math.min(100, f.fury + 50); }
       this.emit('buff', { i: f.i, q: s.q }); return;
     } else if (s.spawn === 'trap') { for (const q of this.ents) if (q.k === 'trap' && q.own === f.i) q.life = 0; e.x = clamp(f.x + f.dir * s.dx, -WALL, WALL); }
     else if (s.spawn === 'heal') { const a = Math.min(s.amount, f.max - f.hp); f.hp += a; this.emit('heal', { i: f.i }); return; }
@@ -350,7 +353,7 @@ export class Bot { // níveis: 0 fácil, 1 normal, 2 difícil
       this.at = 0;
     }
     this.at = (this.at || 0) + 1; inp.x = this.fw || this.mv || 0; inp.y = this.at < 12 ? this.y || 0 : 0;
-    if (this.btn && this.at > 2) { if (this.at < 6) inp[this.btn] = true; else if (this.rep > 1 && f.hitConn && this.at > 11) { this.at = 2; this.rep--; this.wait += 8; } else if (this.at > 14) this.btn = null; }
+    if (this.btn && this.at > 2) { if (this.at < 6) inp[this.btn] = true; else if (this.rep > 1 && f.hitConn && this.at > 11) { this.at = 2; this.rep--; this.wait += 8; } else if (this.at > 14) this.btn = null; if (this.btn === 'S' && this.at === 9 && L && f.fury >= 35 && this.r() < .28 * L) inp.S = true; }
     if (this.y > 0 && f.st === 'jump' && f.vy < 1 && d < 1.6) inp.K = true;
     return this.inp = inp;
   }

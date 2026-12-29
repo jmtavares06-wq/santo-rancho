@@ -142,4 +142,15 @@ for (const f of FIGHTERS) {
   f.hp = VIDA; f.atk = 1; f.M = { G: N.grab }; for (const k in f.N) f.M[k] = Array.isArray(f.N[k]) ? f.N[k].map((n, i) => comDano(N[n], DANO[k][i], k)) : comDano(N[f.N[k]], DANO[k], k);
   for (const k of ['S', 'fS', 'dS', 'X']) f[k].m = divide(f[k].m, DANO[k]);
 }
+// Poder fortalecido: segundo toque em Poder gasta 25 de Fúria. O dano sobe na mesma proporção para todos; o alcance e o efeito crescem.
+export const FORTE = 25, FORCA = 1.35;
+const x = (v, k) => v === undefined ? undefined : v * k, limpa = o => { for (const k in o) if (o[k] === undefined) delete o[k]; return o; };
+const fortifica = m => {
+  const n = { ...m, forte: 1 }; if (m.dmg && !m.grab) n.dmg = m.dmg * FORCA; if (m.last) n.last = m.last * FORCA;
+  if (m.act) { n.r = m.r + .12; n.kb = x(m.kb, 1.15); if (!m.grab) n.armor = m.armor || [2, m.act[0] + 2]; if (m.step) n.step = [m.step[0], m.step[1], m.step[2] * 1.18]; if (m.slow) n.slow = m.slow * 1.4; if (m.grab) n.r = m.r + .5; }
+  if (m.counter) n.counter = [m.counter[0], m.dur - 2];
+  if (m.ev) n.ev = m.ev.map(([t, e]) => [t, limpa({ ...e, forte: 1, dmg: x(e.dmg, FORCA), rad: x(e.rad, 1.45), v: x(e.v, e.homing ? 1.05 : 1.2), w: x(e.w, 1.3), len: x(e.len, 1.25), launch: x(e.launch, 1.15), freeze: x(e.freeze, 1.2), hold: x(e.hold, 1.15), slow: x(e.slow, 1.4), invert: x(e.invert, 1.35), amount: x(e.amount, 1.6), n: e.n > 1 ? e.n * 1.5 : e.n, life: e.spawn === 'trap' ? e.life * 1.5 : e.life })]);
+  return n;
+};
+for (const f of FIGHTERS) for (const k of ['S', 'fS', 'dS', 'bS']) f[k].e = fortifica(f[k].m);
 export const byId = Object.fromEntries(FIGHTERS.map(f => [f.id, f]));

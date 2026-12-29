@@ -33,7 +33,7 @@ export function loadData(id) {
       await Promise.all(Object.entries(meta.mats).map(async ([k, m]) => {
         const s = maps[k] = {};
         const get = (f, srgb) => f ? loadTex('assets/chars/' + f, srgb) : null;
-        [s.map, s.nrm, s.glow] = await Promise.all([get(m.map, true), get(m.nrm, false), get(m.glow, false)]);
+        [s.map, s.nrm, s.glow, s.orm] = await Promise.all([get(m.map, true), get(m.nrm, false), get(m.glow, false), get(m.orm, false)]);
       }));
       return { meta, geos, maps };
     })().catch(e => { dataCache.delete(id); throw e; }));
@@ -141,6 +141,7 @@ function patch(mat, fx, skin, sss = 1, hair = false, pano = false) {
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { float bo = pow( 1. - saturate( dot( normal, normalize( vViewPosition ) ) ), 3. ); reflectedLight.indirectDiffuse += ( diffuseColor.rgb + .04 ) * bo * .55; }`);
     }
+    if (mat.userData.gl) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= texture2D( emissiveMap, vEmissiveMapUv ).r;');
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       { float rim = pow( 1. - abs( dot( normalize( vViewPosition ), normal ) ), 2.2 );
         outgoingLight = mix( outgoingLight, outgoingLight * .55 + uFx * ( .10 + rim * 1.5 ), uFxA );
@@ -149,7 +150,7 @@ function patch(mat, fx, skin, sss = 1, hair = false, pano = false) {
         if ( uX > 0. ) outgoingLight = mix( outgoingLight, vec3( .10, .30, .55 ) * ( .05 + rim * 1.6 ), uX ); }
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => skin ? 'skinfx' : hair ? 'hairfx' : pano ? 'panofx' : 'clothfx';
+  mat.customProgramCacheKey = () => (mat.userData.gl ? 'gl' : '') + (skin ? 'skinfx' : hair ? 'hairfx' : pano ? 'panofx' : 'clothfx');
   return mat;
 }
 
@@ -164,16 +165,18 @@ export async function createModel(id, glowColor) {
       side: m.ds ? THREE.DoubleSide : THREE.FrontSide, alphaTest: m.cut || 0,
     });
     if (t.nrm) mat.normalScale.setScalar(k === 'skin' ? .8 : 1);
-    if (k === 'hair') mat.alphaToCoverage = true;
+    if (k === 'hair' || k === 'fios' || k === 'barba') mat.alphaToCoverage = true;
     if (m.em) { mat.emissiveMap = t.map; mat.emissive = new THREE.Color(0xffffff); mat.emissiveIntensity = m.em; }
     if (m.blend) { mat.transparent = true; mat.depthWrite = false; mat.polygonOffset = true; mat.polygonOffsetFactor = -2; }
     if (m.col) mat.color.setRGB(...m.col);
     if (t.glow) { mat.emissiveMap = t.glow; mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = m.bg || 0; }
     if (m.metal) mat.envMapIntensity = 1.7;
+    if (t.orm) { mat.roughnessMap = mat.metalnessMap = t.orm; mat.envMapIntensity = 1.5; if (m.gl) { mat.emissiveMap = t.orm; mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = .38; } } // R = gravuras que acendem, G = aspereza, B = metal
     if (m.em2) { mat.emissive = new THREE.Color(glowColor); mat.emissiveIntensity = m.em2 * .5; }
     if (m.vidro) { mat.transparent = true; mat.opacity = .86; mat.envMapIntensity = 2.2; }
     if (k === 'cape' || k === 'horn') mat.side = THREE.FrontSide;
-    mats[k] = patch(mat, fx, k === 'skin', m.sss ?? 1, k === 'hair' && 1 + (m.fio ?? 1), k === 'cloth' || k === 'shell');
+    if (m.gl) mat.userData.gl = 1;
+    mats[k] = patch(mat, fx, k === 'skin', m.sss ?? 1, (k === 'hair' || k === 'fios' || k === 'barba') && 1 + (m.fio ?? 1), k === 'cloth' || k === 'shell' || k === 'tab' || k === 'capuz');
   }
   const root = new THREE.Group(), bones = [], byName = {};
   for (const [name, parent, x, y, z] of meta.bones) {
@@ -187,7 +190,8 @@ export async function createModel(id, glowColor) {
   meta.prims.forEach((p, i) => {
     const mesh = new THREE.SkinnedMesh(geos[i], mats[p.mat]);
     mesh.bind(skeleton, ident); mesh.frustumCulled = false;
-    mesh.castShadow = !['eye', 'lash', 'brow', 'teeth', 'fur0', 'fur1'].includes(p.mat); mesh.receiveShadow = true;
+    mesh.castShadow = !['eye', 'lash', 'brow', 'teeth', 'fur0', 'fur1', 'fios', 'barba'].includes(p.mat); mesh.receiveShadow = true;
+    mesh.userData.fio = p.mat === 'fios' || p.mat === 'barba';
     if (p.om) morphs.push(mesh);
     root.add(mesh); mesh.layers.enable(1); malhas.push(mesh);
   });
@@ -197,7 +201,7 @@ export async function createModel(id, glowColor) {
     id, malhas, root, bones, byName, mats, fx, meta, skeleton,
     // 0 piscar, 1 grito, 2 dor, 3 raiva
     face(i, v) { for (const m of morphs) m.morphTargetInfluences[i] = v; },
-    glow(v) { mats.skin.emissiveIntensity = Math.max(bg, v); for (const [k, m] of Object.entries(meta.mats)) if (k !== 'skin' && k !== 'eye') { if (m.em2) mats[k].emissiveIntensity = m.em2 * (.5 + v * 1.6); else if (m.glow) mats[k].emissiveIntensity = Math.max(m.bg || 0, v * .8); } if (mats.eye.emissiveMap) mats.eye.emissiveIntensity = meta.mats.eye.em * (1 + v * .8); },
+    glow(v) { mats.skin.emissiveIntensity = Math.max(bg, v); for (const [k, m] of Object.entries(meta.mats)) if (k !== 'skin' && k !== 'eye') { if (m.em2) mats[k].emissiveIntensity = m.em2 * (.5 + v * 1.6); else if (m.gl) mats[k].emissiveIntensity = .38 + v * 1.6; else if (m.glow) mats[k].emissiveIntensity = Math.max(m.bg || 0, v * .8); } if (mats.eye.emissiveMap) mats.eye.emissiveIntensity = meta.mats.eye.em * (1 + v * .8); },
     dispose() { skeleton.dispose(); for (const m of Object.values(mats)) m.dispose(); root.removeFromParent(); },
   };
 }

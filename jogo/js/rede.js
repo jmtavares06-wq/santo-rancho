@@ -5,7 +5,7 @@ const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', rid = n => { const b = crypto.getR
 export const novaSala = () => [...crypto.getRandomValues(new Uint8Array(4))].map(v => L[v % 32]).join('');
 export const limpaSala = s => (s || '').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 4);
 export const temRede = () => /\.vercel\.app$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
-export const VERSAO = 4;
+export const VERSAO = 5;
 
 export class Rede {
   constructor(sala, host, on) { this.sala = sala; this.host = host; this.on = on; this.id = rid(10); this.sid = this.id; this.ws = null; this.fim = false; this.fila = []; this.tenta = 0; this.rtt = 90; this.par = false; this.outro = null; this.ouvi = 0; this.liga(); this.rel = setInterval(() => this.pulso(), 500); }
